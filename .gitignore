@@ -26,3 +26,7 @@ shake256/common/
 # OS files
 .DS_Store
 Thumbs.db
+
+# addition
+note/
+temp/
