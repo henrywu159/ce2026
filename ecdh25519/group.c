@@ -275,6 +275,14 @@ void group_ge_cswap(group_ge *r, group_ge *x, unsigned char b){
 	fe25519_cswap(&r->t, &x->t, b);
 }
 
+void group_ge_cmov(group_ge *r, const group_ge *x, unsigned char b){
+  fe25519_cmov(&r->x, &x->x, b);
+  fe25519_cmov(&r->y, &x->y, b);
+  fe25519_cmov(&r->z, &x->z, b);
+  fe25519_cmov(&r->t, &x->t, b);
+}
+
+
 void group_ge_setzero(group_ge *r){
   r->x = fe25519_zero;
   r->y = fe25519_one;
