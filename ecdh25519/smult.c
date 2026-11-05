@@ -53,13 +53,13 @@ int crypto_scalarmult_base(unsigned char *pk, const unsigned char *sk)
   group_ge R;
   group_ge_setzero(&R);
   for(i = 0; i < BITS; i++){
-    group_ge Q;
-    group_ge_setzero(&Q);
+    group_ge_special Q;
+    group_ge_setzero_special(&Q);
 
     unsigned char b = (t[i / 8] >> (i % 8)) & 1;
-    group_ge_cmov(&Q, &group_ge_base_table[i], b);
+    group_ge_cmov_special(&Q, &group_ge_base_table[i], b);
 
-    group_ge_add(&R, &R, &Q);
+    group_ge_add_special(&R, &R, &Q);
   }
 
   group_ge_pack(pk, &R);

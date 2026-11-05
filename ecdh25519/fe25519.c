@@ -321,3 +321,20 @@ void fe25519_invsqrt(fe25519 *r, const fe25519 *x)
 
   *r = t;
 }
+
+void fe25519_invert(fe25519 *r, const fe25519 *x)
+{
+  fe25519 t, z2, z3;
+
+  fe25519_square(&z2, x);
+  fe25519_mul(&z3, &z2, x);
+
+  fe25519_pow2523(&t, x);
+  fe25519_square(&t, &t);
+  fe25519_square(&t, &t);
+  fe25519_square(&t, &t);
+
+  fe25519_mul(&t, &t, &z3);
+
+  *r = t;
+}

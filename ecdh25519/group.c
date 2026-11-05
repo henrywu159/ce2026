@@ -80,6 +80,23 @@ static void add_p1p1(ge25519_p1p1 *r, const ge25519_p3 *p, const ge25519_p3 *q)
   fe25519_add(&r->y, &b, &a); /* H = B+A */
 }
 
+static void add_p1p1_special(ge25519_p1p1 *r, const ge25519_p3 *p, const group_ge_special *q)
+{
+  fe25519 a, b, c, d;
+
+  fe25519_sub(&a, &p->y, &p->x); /* A = (Y1-X1)*(Y2-X2) */
+  fe25519_mul(&a, &a, &q->y_minus_x);
+  fe25519_add(&b, &p->x, &p->y); /* B = (Y1+X1)*(Y2+X2) */
+  fe25519_mul(&b, &b, &q->x_plus_y);
+  fe25519_mul(&c, &p->t, &q->t2d); /* C = T1*(2*d*x2*y2) */
+  fe25519_add(&d, &p->z, &p->z); /* D = 2*Z1, since Z2=1 */
+  
+  fe25519_sub(&r->x, &b, &a); /* E = B-A */
+  fe25519_sub(&r->t, &d, &c); /* F = D-C */
+  fe25519_add(&r->z, &d, &c); /* G = D+C */
+  fe25519_add(&r->y, &b, &a); /* H = B+A */
+}
+
 /* See http://www.hyperelliptic.org/EFD/g1p/auto-twisted-extended-1.html#doubling-dbl-2008-hwcd */
 static void dbl_p1p1(ge25519_p1p1 *r, const ge25519_p2 *p)
 {
@@ -261,6 +278,13 @@ void group_ge_add(group_ge *r, const group_ge *x, const group_ge *y)
   p1p1_to_p3(r,&t);
 }
 
+void group_ge_add_special(group_ge *r, const group_ge *x, const group_ge_special *y)
+{
+  ge25519_p1p1 t;
+  add_p1p1_special(&t, x, y);
+  p1p1_to_p3(r,&t);
+}
+
 void group_ge_double(group_ge *r, const group_ge *x)
 {
   ge25519_p1p1 t;
@@ -282,10 +306,22 @@ void group_ge_cmov(group_ge *r, const group_ge *x, unsigned char b){
   fe25519_cmov(&r->t, &x->t, b);
 }
 
+void group_ge_cmov_special(group_ge_special *r, const group_ge_special *x, unsigned char b){
+  fe25519_cmov(&r->x_plus_y, &x->x_plus_y, b);
+  fe25519_cmov(&r->t2d, &x->t2d, b);
+  fe25519_cmov(&r->y_minus_x, &x->y_minus_x, b);
+}
 
 void group_ge_setzero(group_ge *r){
   r->x = fe25519_zero;
   r->y = fe25519_one;
   r->z = fe25519_one;
   r->t = fe25519_zero;
+}
+
+void group_ge_setzero_special(group_ge_special *r)
+{
+  r->y_minus_x = fe25519_one;
+  r->x_plus_y = fe25519_one;
+  r->t2d = fe25519_zero;
 }
