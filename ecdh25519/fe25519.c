@@ -164,6 +164,18 @@ void fe25519_cmov(fe25519 *r, const fe25519 *x, unsigned char b)
 	}
 }
 
+void fe25519_cswap(fe25519 *r, fe25519 *x, unsigned char b)
+{
+	uint32_t mask = (uint32_t)-b;
+  
+	for(int i = 0; i < BITS; i++){
+    	uint32_t t = (r->v[i] ^ x->v[i]) & mask;
+		r->v[i] = r->v[i] ^ t;
+    	x->v[i] = x->v[i] ^ t;
+	}
+}
+
+
 void fe25519_neg(fe25519 *r, const fe25519 *x)
 {
   fe25519 t = fe25519_zero;
