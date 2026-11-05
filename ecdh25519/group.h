@@ -21,4 +21,8 @@ void group_ge_pack(unsigned char r[GROUP_GE_PACKEDBYTES], const group_ge *x);
 void group_ge_add(group_ge *r, const group_ge *x, const group_ge *y);
 void group_ge_double(group_ge *r, const group_ge *x);
 
+void group_ge_cswap(group_ge *r, group_ge *x, unsigned char b);
+
+void group_ge_setzero(group_ge *r);
+
 #endif

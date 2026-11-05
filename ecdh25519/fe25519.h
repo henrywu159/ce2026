@@ -3,6 +3,9 @@
 
 #include <stdint.h>
 
+#define REGISTERS 32
+
+
 typedef struct 
 {
   uint32_t v[32]; 

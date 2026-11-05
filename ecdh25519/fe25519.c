@@ -1,8 +1,6 @@
 #include <stdio.h>
 #include "fe25519.h"
 
-#define BITS 32
-
 const fe25519 fe25519_zero = {{0}};
 const fe25519 fe25519_one  = {{1}};
 const fe25519 fe25519_two  = {{2}};
@@ -159,7 +157,7 @@ int fe25519_iseq(const fe25519 *x, const fe25519 *y)
 void fe25519_cmov(fe25519 *r, const fe25519 *x, unsigned char b)
 {
 	uint32_t mask = (uint32_t)-b;
-	for(int i = 0; i < BITS; i++){
+	for(int i = 0; i < REGISTERS; i++){
 		r->v[i] = (mask & x->v[i]) | (~mask & r->v[i]);
 	}
 }
@@ -168,7 +166,7 @@ void fe25519_cswap(fe25519 *r, fe25519 *x, unsigned char b)
 {
 	uint32_t mask = (uint32_t)-b;
   
-	for(int i = 0; i < BITS; i++){
+	for(int i = 0; i < REGISTERS; i++){
     	uint32_t t = (r->v[i] ^ x->v[i]) & mask;
 		r->v[i] = r->v[i] ^ t;
     	x->v[i] = x->v[i] ^ t;

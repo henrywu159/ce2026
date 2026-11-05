@@ -267,3 +267,17 @@ void group_ge_double(group_ge *r, const group_ge *x)
   dbl_p1p1(&t, (ge25519_p2 *)x);
   p1p1_to_p3(r,&t);
 }
+
+void group_ge_cswap(group_ge *r, group_ge *x, unsigned char b){
+	fe25519_cswap(&r->x, &x->x, b);
+	fe25519_cswap(&r->y, &x->y, b);
+	fe25519_cswap(&r->z, &x->z, b);
+	fe25519_cswap(&r->t, &x->t, b);
+}
+
+void group_ge_setzero(group_ge *r){
+  r->x = fe25519_zero;
+  r->y = fe25519_one;
+  r->z = fe25519_one;
+  r->t = fe25519_zero;
+}
