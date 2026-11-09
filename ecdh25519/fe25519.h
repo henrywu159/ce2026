@@ -3,12 +3,12 @@
 
 #include <stdint.h>
 
-#define REGISTERS 32
+#define REGISTERS 8
 
 
 typedef struct 
 {
-  uint32_t v[32]; 
+  uint32_t v[REGISTERS]; 
 }
 fe25519;
 

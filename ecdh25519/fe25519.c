@@ -6,34 +6,29 @@ const fe25519 fe25519_one  = {{1}};
 const fe25519 fe25519_two  = {{2}};
 
 /* sqrt(-1) */
-const fe25519 fe25519_sqrtm1 = {{0xB0, 0xA0, 0x0E, 0x4A, 0x27, 0x1B, 0xEE, 0xC4, 0x78, 0xE4, 0x2F, 0xAD, 0x06, 0x18, 0x43, 0x2F,
-                                 0xA7, 0xD7, 0xFB, 0x3D, 0x99, 0x00, 0x4D, 0x2B, 0x0B, 0xDF, 0xC1, 0x4F, 0x80, 0x24, 0x83, 0x2B}};
+const fe25519 fe25519_sqrtm1 = {{0x4a0ea0b0, 0xc4ee1b27, 0xad2fe478, 0x2f431806, 0x3dfbd7a7, 0x2b4d0099, 0x4fc1df0b, 0x2b832480}};
 
 /* -sqrt(-1) */
-const fe25519 fe25519_msqrtm1 = {{0x3D, 0x5F, 0xF1, 0xB5, 0xD8, 0xE4, 0x11, 0x3B, 0x87, 0x1B, 0xD0, 0x52, 0xF9, 0xE7, 0xBC, 0xD0,
-                                  0x58, 0x28, 0x4, 0xC2, 0x66, 0xFF, 0xB2, 0xD4, 0xF4, 0x20, 0x3E, 0xB0, 0x7F, 0xDB, 0x7C, 0x54}};
+const fe25519 fe25519_msqrtm1 = {{0xb5f15f3d, 0x3b11e4d8, 0x52d01b87, 0xd0bce7f9, 0xc2042858, 0xd4b2ff66, 0xb03e20f4, 0x547cdb7f}};
 
 /* -1 */
-const fe25519 fe25519_m1 = {{236, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-                             0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f}};
+const fe25519 fe25519_m1 = {{0xffffffec, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0x7fffffff}};
 
 
 
 static uint32_t equal(uint32_t a,uint32_t b) /* 16-bit inputs */
 {
-  uint32_t x = a ^ b; /* 0: yes; 1..65535: no */
+  uint64_t x = a ^ b; /* 0: yes; 1..65535: no */
   x -= 1; /* 4294967295: yes; 0..65534: no */
-  x >>= 31; /* 1: yes; 0: no */
+  x >>= 63; /* 1: yes; 0: no */
   return x;
 }
 
 static uint32_t ge(uint32_t a,uint32_t b) /* 16-bit inputs */
 {
-  uint32_t x = a;
-  x -= (uint32_t) b; /* 0..65535: yes; 4294901761..4294967295: no */
-  x >>= 31; /* 0: yes; 1: no */
-  x ^= 1; /* 1: yes; 0: no */
-  return x;
+  uint64_t x = (uint64_t)a - (uint64_t)b;
+  x >>= 63;
+  return x ^ 1;
 }
 
 static uint32_t times19(uint32_t a)
@@ -41,83 +36,67 @@ static uint32_t times19(uint32_t a)
   return (a << 4) + (a << 1) + a;
 }
 
-static uint32_t times38(uint32_t a)
-{
-  return (a << 5) + (a << 2) + (a << 1);
-}
+// static uint32_t times38(uint32_t a)
+// {
+//   return (a << 5) + (a << 2) + (a << 1);
+// }
 
-static void reduce_add_sub(fe25519 *r)
+static void reduce(fe25519 *r)
 {
-  uint32_t t;
   int i,rep;
 
   for(rep=0;rep<2;rep++)
   {
-    t = r->v[31] >> 7;
-    r->v[31] &= 127;
-    t = times19(t);
-    r->v[0] += t;
-    for(i=0;i<31;i++)
+    uint32_t c = times19(r->v[REGISTERS-1] >> 31);
+    r->v[REGISTERS-1] &= UINT32_C(0x7fffffff);
+
+    for(i=0;i<REGISTERS;i++)
     {
-      t = r->v[i] >> 8;
-      r->v[i+1] += t;
-      r->v[i] &= 255;
+      uint64_t t = (uint64_t)r->v[i] + c;
+      r->v[i] = (uint32_t)t;
+      c = t >> 32;
     }
   }
 }
 
-static void reduce_mul(fe25519 *r)
-{
-  uint32_t t;
-  int i,rep;
-
-  for(rep=0;rep<3;rep++)
-  {
-    t = r->v[31] >> 7;
-    r->v[31] &= 127;
-    t = times19(t);
-    r->v[0] += t;
-    for(i=0;i<31;i++)
-    {
-      t = r->v[i] >> 8;
-      r->v[i+1] += t;
-      r->v[i] &= 255;
-    }
-  }
-}
-
-/* reduction modulo 2^255-19 */
+/* Canonicalize an input below 2^255 by conditionally subtracting p. */
 void fe25519_freeze(fe25519 *r)
 {
   int i;
-  uint32_t m = equal(r->v[31],127);
-  for(i=30;i>0;i--)
-    m &= equal(r->v[i],255);
-  m &= ge(r->v[0],237);
+  uint32_t m = equal(r->v[REGISTERS-1], UINT32_C(0x7fffffff));
+  for(i = REGISTERS-2; i > 0; i--)
+    m &= equal(r->v[i],UINT32_C(0xffffffff));
+  m &= ge(r->v[0],UINT32_C(0xffffffed));
 
   m = -m;
 
-  r->v[31] -= m&127;
-  for(i=30;i>0;i--)
-    r->v[i] -= m&255;
-  r->v[0] -= m&237;
+  r->v[REGISTERS-1] -= m & UINT32_C(0x7fffffff);
+  for(i = REGISTERS-2; i > 0; i--)
+    r->v[i] -= m&UINT32_C(0xffffffff);
+  r->v[0] -= m&(UINT32_C(0xffffffed));
 }
 
 void fe25519_unpack(fe25519 *r, const unsigned char x[32])
 {
-  int i;
-  for(i=0;i<32;i++) r->v[i] = x[i];
-  r->v[31] &= 127;
+  for(int i = 0; i < REGISTERS; i++) {
+    r->v[i] = (uint32_t)x[4*i]
+            | ((uint32_t)x[4*i + 1] << 8)
+            | ((uint32_t)x[4*i + 2] << 16)
+            | ((uint32_t)x[4*i + 3] << 24);
+  }
+  /* Preserve the existing decoding rule: ignore input bit 255. */
+  r->v[REGISTERS-1] &= UINT32_C(0x7fffffff);
 }
 
 /* Assumes input x being reduced below 2^255 */
 void fe25519_pack(unsigned char r[32], const fe25519 *x)
 {
-  int i;
   fe25519 y = *x;
   fe25519_freeze(&y);
-  for(i=0;i<32;i++)
-    r[i] = y.v[i];
+  for(int i = 0; i < REGISTERS; i++) {
+    for(int j = 0; j < 4; j++)
+      r[4*i + j] = (unsigned char)(y.v[i] >> (8*j));
+  }
 }
 
 int fe25519_iszero(const fe25519 *x)
@@ -149,7 +128,7 @@ int fe25519_iseq(const fe25519 *x, const fe25519 *y)
   t2 = *y;
   fe25519_freeze(&t1);
   fe25519_freeze(&t2);
-  for(i=0;i<32;i++)
+  for(i=0;i<REGISTERS;i++)
     r |= (1-equal(t1.v[i],t2.v[i]));
   return 1-r;
 }
@@ -182,64 +161,195 @@ void fe25519_neg(fe25519 *r, const fe25519 *x)
 
 void fe25519_add(fe25519 *r, const fe25519 *x, const fe25519 *y)
 {
-  int i;
-  for(i=0;i<32;i++) r->v[i] = x->v[i] + y->v[i];
-  reduce_add_sub(r);
+  uint32_t d[REGISTERS];
+  uint64_t carry = 0;
+  for(int i = 0; i < REGISTERS; i++){
+      uint64_t t = (uint64_t)x->v[i] + y->v[i] + carry;
+      d[i] = (uint32_t)t;
+      carry = t >> 32;
+  }
+
+  uint32_t correction = carry * 38;
+  for(int i = 0; i < REGISTERS; i++){
+      uint64_t t = (uint64_t)d[i] + correction;
+      d[i] = (uint32_t)t;
+      correction = t >> 32;
+  }
+
+  for(int i = 0; i < REGISTERS; i++){
+    r->v[i] = d[i];
+  }
+
+  reduce(r);
 }
 
 void fe25519_double(fe25519 *r, const fe25519 *x)
 {
-  int i;
-  for(i=0;i<32;i++) r->v[i] = 2*x->v[i];
-  reduce_add_sub(r);
+  uint32_t d[REGISTERS];
+  uint64_t carry = 0;
+  for(int i = 0; i < REGISTERS; i++){
+      uint64_t t = (uint64_t)x->v[i] * 2 + carry;
+      d[i] = (uint32_t)t;
+      carry = t >> 32;
+  }
+
+  uint32_t correction = carry * 38;
+  for(int i = 0; i < REGISTERS; i++){
+      uint64_t t = (uint64_t)d[i] + correction;
+      d[i] = (uint32_t)t;
+      correction = t >> 32;
+  }
+
+  for(int i = 0; i < REGISTERS; i++){
+    r->v[i] = d[i];
+  }
+
+  reduce(r);
 }
 
 void fe25519_sub(fe25519 *r, const fe25519 *x, const fe25519 *y)
 {
-  int i;
-  uint32_t t[32];
-  t[0] = x->v[0] + 0x1da;
-  t[31] = x->v[31] + 0xfe;
-  for(i=1;i<31;i++) t[i] = x->v[i] + 0x1fe;
-  for(i=0;i<32;i++) r->v[i] = t[i] - y->v[i];
-  reduce_add_sub(r);
+  uint32_t d[8];
+  uint64_t borrow = 0;
+  for(int i = 0; i < REGISTERS; i++){
+      uint64_t t = (uint64_t)x->v[i] - y->v[i] - borrow;
+      d[i] = (uint32_t)t;
+      borrow = t >> 63;
+  }
+
+  uint32_t correction = borrow * 38;
+  for(int i = 0; i < REGISTERS; i++){
+      uint64_t t = (uint64_t)d[i] - correction;
+      d[i] = (uint32_t)t;
+      correction = t >> 63;
+  }
+
+  for(int i = 0; i < REGISTERS; i++){
+    r->v[i] = d[i];
+  }
+
+  reduce(r);
 }
 
 void fe25519_mul(fe25519 *r, const fe25519 *x, const fe25519 *y)
 {
-  int i,j;
-  uint32_t t[63];
-  for(i=0;i<63;i++)t[i] = 0;
+  int i, j;
+  uint32_t a[REGISTERS*2] = {0};
 
-  for(i=0;i<32;i++)
-    for(j=0;j<32;j++)
-      t[i+j] += x->v[i] * y->v[j];
+  for (i = 0; i < REGISTERS; i++) {
+      uint64_t carry = 0;
 
-  for(i=32;i<63;i++)
-    r->v[i-32] = t[i-32] + times38(t[i]);
-  r->v[31] = t[31]; /* result now in r[0]...r[31] */
+      for (j = 0; j < REGISTERS; j++) {
+          uint64_t t =
+              (uint64_t)x->v[i] * y->v[j]
+              + a[i + j]
+              + carry;
 
-  reduce_mul(r);
+          a[i + j] = (uint32_t)t;
+          carry = t >> 32;
+      }
+
+      a[i + REGISTERS] = (uint32_t)carry;
+  }
+
+  uint32_t b[REGISTERS];
+  uint64_t carry = 0;
+
+  for (i = 0; i < REGISTERS; i++) {
+      uint64_t u = (uint64_t)a[i] + 38 * (uint64_t)a[i + REGISTERS] + carry;
+
+      b[i] = (uint32_t)u;
+      carry = u >> 32;
+  }
+
+  for (int rep = 0; rep < 2; rep++) {
+      uint64_t c = 38 * carry;
+
+      for (i = 0; i < 8; i++) {
+          uint64_t u = (uint64_t)b[i] + c;
+          b[i] = (uint32_t)u;
+          c = u >> 32;
+      }
+
+      carry = c;
+  }
+
+  for(i = 0; i < REGISTERS; i++){
+    r->v[i] = b[i];
+  }
+
+  reduce(r);
 }
 
 void fe25519_square(fe25519 *r, const fe25519 *x)
 {
   int i,j;
-  uint32_t t[63];
-  for(i=0;i<63;i++)t[i] = 0;
+  uint32_t a[REGISTERS * 2] = {0};
 
-  for(i=0;i<32;i++){
-    for(j=i+1;j<32;j++)
-      t[i+j] += 2 * x->v[i] * x->v[j];
+  for (i = 0; i < REGISTERS-1; i++) {
+      uint64_t carry = 0;
 
-    t[i+i] += x->v[i] * x->v[i];
+      for (j = i + 1; j < 8; j++) {
+          uint64_t t =
+              (uint64_t)x->v[i] * x->v[j] + a[i + j] + carry;
+
+          a[i + j] = (uint32_t)t;
+          carry = t >> 32;
+      }
+
+      a[i + REGISTERS] = (uint32_t)carry;
   }
 
-  for(i=32;i<63;i++)
-    r->v[i-32] = t[i-32] + times38(t[i]);
-  r->v[31] = t[31]; /* result now in r[0]...r[31] */
+  uint32_t bit = 0;
 
-  reduce_mul(r);
+  for (i = 0; i < REGISTERS*2; i++) {
+      uint32_t next = a[i] >> 31;
+      a[i] = (a[i] << 1) | bit;
+      bit = next;
+  }
+
+  uint64_t carry = 0;
+
+  for (i = 0; i < REGISTERS; i++) {
+      uint64_t p = (uint64_t)x->v[i] * x->v[i];
+
+      uint64_t t = (uint64_t)a[2 * i] + (uint32_t)p + carry;
+
+      a[2 * i] = (uint32_t)t;
+      carry = t >> 32;
+
+      t = (uint64_t)a[2 * i + 1] + (p >> 32) + carry;
+
+      a[2 * i + 1] = (uint32_t)t;
+      carry = t >> 32;
+  }
+
+  uint32_t b[REGISTERS];
+
+  for (i = 0; i < REGISTERS; i++) {
+      uint64_t u = (uint64_t)a[i] + 38 * (uint64_t)a[i + REGISTERS] + carry;
+
+      b[i] = (uint32_t)u;
+      carry = u >> 32;
+  }
+
+  for (int rep = 0; rep < 2; rep++) {
+      uint64_t c = 38 * carry;
+
+      for (i = 0; i < 8; i++) {
+          uint64_t u = (uint64_t)b[i] + c;
+          b[i] = (uint32_t)u;
+          c = u >> 32;
+      }
+
+      carry = c;
+  }
+
+  for(i = 0; i < REGISTERS; i++){
+    r->v[i] = b[i];
+  }
+
+  reduce(r);
 }
 
 void fe25519_pow2523(fe25519 *r, const fe25519 *x)
