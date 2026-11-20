@@ -11,5 +11,9 @@ PROJECT_C_OBJS = $(addprefix obj/,$(PROJECT_C_SOURCES:.c=.c.o))
 PROJECT_ASM_OBJS = $(addprefix obj/,$(PROJECT_ASM_SOURCES:.S=.S.o))
 PROJECT_OBJS = $(PROJECT_C_OBJS) $(PROJECT_ASM_OBJS)
 
+# Test switches: make PLATFORM=qemu TEST="FIELD_TEST GOLDEN"
+# (HAVE_MUL512 additionally tests an asm fe25519_mul512). Empty = normal build.
+CFLAGS += $(addprefix -D,$(TEST))
+
 # Include the common build infrastructure
 include ../common/common.mk

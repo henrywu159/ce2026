@@ -135,62 +135,46 @@ fe25519_sub:
     stm   r0, {r3-r10}
     pop   {r4-r11, pc}
 
-.macro ROW i
+.macro MROW i, a0, a1, a2, a3, a4, a5, a6, a7, c, sdst
     ldr   r12, [r1, #4*\i]
-    mov   lr, #0
-    ldr   r3, [sp, #4*(\i+0)]
-    umaal r3, lr, r12, r4
-    str   r3, [sp, #4*(\i+0)]
-    ldr   r3, [sp, #4*(\i+1)]
-    umaal r3, lr, r12, r5
-    str   r3, [sp, #4*(\i+1)]
-    ldr   r3, [sp, #4*(\i+2)]
-    umaal r3, lr, r12, r6
-    str   r3, [sp, #4*(\i+2)]
-    ldr   r3, [sp, #4*(\i+3)]
-    umaal r3, lr, r12, r7
-    str   r3, [sp, #4*(\i+3)]
-    ldr   r3, [sp, #4*(\i+4)]
-    umaal r3, lr, r12, r8
-    str   r3, [sp, #4*(\i+4)]
-    ldr   r3, [sp, #4*(\i+5)]
-    umaal r3, lr, r12, r9
-    str   r3, [sp, #4*(\i+5)]
-    ldr   r3, [sp, #4*(\i+6)]
-    umaal r3, lr, r12, r10
-    str   r3, [sp, #4*(\i+6)]
-    ldr   r3, [sp, #4*(\i+7)]
-    umaal r3, lr, r12, r11
-    str   r3, [sp, #4*(\i+7)]
-    str   lr, [sp, #4*(\i+8)]
+    mov   \c, #0
+    vmov  lr, s0
+    umaal \a0, \c, r12, lr
+    vmov  lr, s1
+    umaal \a1, \c, r12, lr
+    vmov  lr, s2
+    umaal \a2, \c, r12, lr
+    vmov  lr, s3
+    umaal \a3, \c, r12, lr
+    vmov  lr, s4
+    umaal \a4, \c, r12, lr
+    vmov  lr, s5
+    umaal \a5, \c, r12, lr
+    vmov  lr, s6
+    umaal \a6, \c, r12, lr
+    vmov  lr, s7
+    umaal \a7, \c, r12, lr
+    vmov  \sdst, \a0
 .endm
 
 .macro REDUCTION
     mov   r12, #38
     mov   lr, #0
-    ldr   r4, [sp, #0]
-    ldr   r3, [sp, #32]
-    umaal r4, lr, r3, r12
-    ldr   r5, [sp, #4]
-    ldr   r3, [sp, #36]
-    umaal r5, lr, r3, r12
-    ldr   r6, [sp, #8]
-    ldr   r3, [sp, #40]
-    umaal r6, lr, r3, r12
-    ldr   r7, [sp, #12]
-    ldr   r3, [sp, #44]
-    umaal r7, lr, r3, r12
-    ldr   r8, [sp, #16]
-    ldr   r3, [sp, #48]
-    umaal r8, lr, r3, r12
-    ldr   r9, [sp, #20]
-    ldr   r3, [sp, #52]
-    umaal r9, lr, r3, r12
-    ldr   r10, [sp, #24]
-    ldr   r3, [sp, #56]
-    umaal r10, lr, r3, r12
-    ldr   r11, [sp, #28]
-    ldr   r3, [sp, #60]
+    vmov  r4, s8
+    umaal r4, lr, r5, r12
+    vmov  r5, s9
+    umaal r5, lr, r6, r12
+    vmov  r6, s10
+    umaal r6, lr, r7, r12
+    vmov  r7, s11
+    umaal r7, lr, r8, r12
+    vmov  r8, s12
+    umaal r8, lr, r9, r12
+    vmov  r9, s13
+    umaal r9, lr, r10, r12
+    vmov  r10, s14
+    umaal r10, lr, r11, r12
+    vmov  r11, s15
     umaal r11, lr, r3, r12
 
     mul   lr, lr, r12
@@ -211,278 +195,203 @@ fe25519_sub:
 
 fe25519_mul: 
     push  {r4-r11, lr}
-    ldm   r2, {r4-r11}
-    sub   sp, sp, #64
+    vldm  r2, {s0-s7}
 
-    ldr   r12, [r1, #0]
     mov   r3, #0
-    mov   lr, #0
-    umaal r3, lr, r12, r4
-    str   r3, [sp, #0]
-    mov   r3, #0
-    umaal r3, lr, r12, r5
-    str   r3, [sp, #4]
-    mov   r3, #0
-    umaal r3, lr, r12, r6
-    str   r3, [sp, #8]
-    mov   r3, #0
-    umaal r3, lr, r12, r7
-    str   r3, [sp, #12]
-    mov   r3, #0
-    umaal r3, lr, r12, r8
-    str   r3, [sp, #16]
-    mov   r3, #0
-    umaal r3, lr, r12, r9
-    str   r3, [sp, #20]
-    mov   r3, #0
-    umaal r3, lr, r12, r10
-    str   r3, [sp, #24]
-    mov   r3, #0
-    umaal r3, lr, r12, r11
-    str   r3, [sp, #28]
-    str   lr, [sp, #32]
+    mov   r4, #0
+    mov   r5, #0
+    mov   r6, #0
+    mov   r7, #0
+    mov   r8, #0
+    mov   r9, #0
+    mov   r10, #0
+    mov   r11, #0
 
-    ROW 1
-    ROW 2
-    ROW 3
-    ROW 4
-    ROW 5
-    ROW 6
-    ROW 7
+    MROW  0, r6, r7, r8, r9, r10, r11, r3, r4, r5, s8
+    MROW  1, r7, r8, r9, r10, r11, r3, r4, r5, r6, s9
+    MROW  2, r8, r9, r10, r11, r3, r4, r5, r6, r7, s10
+    MROW  3, r9, r10, r11, r3, r4, r5, r6, r7, r8, s11
+    MROW  4, r10, r11, r3, r4, r5, r6, r7, r8, r9, s12
+    MROW  5, r11, r3, r4, r5, r6, r7, r8, r9, r10, s13
+    MROW  6, r3, r4, r5, r6, r7, r8, r9, r10, r11, s14
+    MROW  7, r4, r5, r6, r7, r8, r9, r10, r11, r3, s15
 
+    @ r5-r11, r3 = t[8-15]
+    @ s8-s15 = t[0-7]
     REDUCTION
 
     stm   r0, {r4-r11}
-    add   sp, sp, #64
     pop   {r4-r11, pc}
 
 fe25519_square:
     push  {r4-r11, lr}
-    ldm   r1, {r4-r11}
-    sub   sp, sp, #64
+    vldm   r1, {s0-s7}
 
-    @ 交叉項：第 j 列 = x_j * x_0..x_{j-1}，加到 t[j..2j-1]，進位寫到 t[2j]
-    @ t[2j-1] 是這列才第一次用到的位置，所以用 mov r3, #0 而不是 ldr
-    mov   lr, #0
     mov   r3, #0
-    umaal r3, lr, r5, r4
-    str   r3, [sp, #4]
-    str   lr, [sp, #8]
+    mov   r4, #0
+    mov   r5, #0
+    mov   r6, #0
+    mov   r7, #0
+    mov   r8, #0
+    mov   r9, #0
+    mov   r10, #0
+    mov   r11, #0
 
-    mov   lr, #0
-    ldr   r3, [sp, #8]
-    umaal r3, lr, r6, r4
-    str   r3, [sp, #8]
+    vmov  r12, s0
+    mov   r5, #0
+    vmov  lr, s1
+    umaal r7, r5, r12, lr
+    vmov  lr, s2
+    umaal r8, r5, r12, lr
+    vmov  lr, s3
+    umaal r9, r5, r12, lr
+    vmov  lr, s4
+    umaal r10, r5, r12, lr
+    vmov  lr, s5
+    umaal r11, r5, r12, lr
+    vmov  lr, s6
+    umaal r3, r5, r12, lr
+    vmov  lr, s7
+    umaal r4, r5, r12, lr
+    vmov  s8, r6
+
+    vmov  r12, s1
+    mov   r6, #0
+    vmov  lr, s2
+    umaal r9, r6, r12, lr
+    vmov  lr, s3
+    umaal r10, r6, r12, lr
+    vmov  lr, s4
+    umaal r11, r6, r12, lr
+    vmov  lr, s5
+    umaal r3, r6, r12, lr
+    vmov  lr, s6
+    umaal r4, r6, r12, lr
+    vmov  lr, s7
+    umaal r5, r6, r12, lr
+    vmov  s9, r7
+
+    vmov  r12, s2
+    mov   r7, #0
+    vmov  lr, s3
+    umaal r11, r7, r12, lr
+    vmov  lr, s4
+    umaal r3, r7, r12, lr
+    vmov  lr, s5
+    umaal r4, r7, r12, lr
+    vmov  lr, s6
+    umaal r5, r7, r12, lr
+    vmov  lr, s7
+    umaal r6, r7, r12, lr
+    vmov  s10, r8
+
+    vmov  r12, s3
+    mov   r8, #0
+    vmov  lr, s4
+    umaal r4, r8, r12, lr
+    vmov  lr, s5
+    umaal r5, r8, r12, lr
+    vmov  lr, s6
+    umaal r6, r8, r12, lr
+    vmov  lr, s7
+    umaal r7, r8, r12, lr
+    vmov  s11, r9
+
+    vmov  r12, s4
+    mov   r9, #0
+    vmov  lr, s5
+    umaal r6, r9, r12, lr
+    vmov  lr, s6
+    umaal r7, r9, r12, lr
+    vmov  lr, s7
+    umaal r8, r9, r12, lr
+    vmov  s12, r10
+
+    vmov  r12, s5
+    mov   r10, #0
+    vmov  lr, s6
+    umaal r8, r10, r12, lr
+    vmov  lr, s7
+    umaal r9, r10, r12, lr
+    vmov  s13, r11
+
+    vmov  r12, s6
+    mov   r11, #0
+    vmov  lr, s7
+    umaal r10, r11, r12, lr
+    vmov  s14, r3
+
     mov   r3, #0
-    umaal r3, lr, r6, r5
-    str   r3, [sp, #12]
-    str   lr, [sp, #16]
+    vmov  s15, r4
 
+    mov   r2, #0
     mov   lr, #0
-    ldr   r3, [sp, #12]
-    umaal r3, lr, r7, r4
-    str   r3, [sp, #12]
-    ldr   r3, [sp, #16]
-    umaal r3, lr, r7, r5
-    str   r3, [sp, #16]
-    mov   r3, #0
-    umaal r3, lr, r7, r6
-    str   r3, [sp, #20]
-    str   lr, [sp, #24]
+    vmov  r4, s8
+    vmov  r1, s9
+    adds  r1, r1, r1
+    vmov  r12, s0
+    umaal r4, lr, r12, r12
+    umaal r1, lr, r2, r2
+    vmov  s8, r4
+    vmov  s9, r1
 
-    mov   lr, #0
-    ldr   r3, [sp, #16]
-    umaal r3, lr, r8, r4
-    str   r3, [sp, #16]
-    ldr   r3, [sp, #20]
-    umaal r3, lr, r8, r5
-    str   r3, [sp, #20]
-    ldr   r3, [sp, #24]
-    umaal r3, lr, r8, r6
-    str   r3, [sp, #24]
-    mov   r3, #0
-    umaal r3, lr, r8, r7
-    str   r3, [sp, #28]
-    str   lr, [sp, #32]
+    vmov  r4, s10
+    vmov  r1, s11
+    adcs  r4, r4, r4
+    adcs  r1, r1, r1
+    vmov  r12, s1
+    umaal r4, lr, r12, r12
+    umaal r1, lr, r2, r2
+    vmov  s10, r4
+    vmov  s11, r1
 
-    mov   lr, #0
-    ldr   r3, [sp, #20]
-    umaal r3, lr, r9, r4
-    str   r3, [sp, #20]
-    ldr   r3, [sp, #24]
-    umaal r3, lr, r9, r5
-    str   r3, [sp, #24]
-    ldr   r3, [sp, #28]
-    umaal r3, lr, r9, r6
-    str   r3, [sp, #28]
-    ldr   r3, [sp, #32]
-    umaal r3, lr, r9, r7
-    str   r3, [sp, #32]
-    mov   r3, #0
-    umaal r3, lr, r9, r8
-    str   r3, [sp, #36]
-    str   lr, [sp, #40]
+    vmov  r4, s12
+    vmov  r1, s13
+    adcs  r4, r4, r4
+    adcs  r1, r1, r1
+    vmov  r12, s2
+    umaal r4, lr, r12, r12
+    umaal r1, lr, r2, r2
+    vmov  s12, r4
+    vmov  s13, r1
 
-    mov   lr, #0
-    ldr   r3, [sp, #24]
-    umaal r3, lr, r10, r4
-    str   r3, [sp, #24]
-    ldr   r3, [sp, #28]
-    umaal r3, lr, r10, r5
-    str   r3, [sp, #28]
-    ldr   r3, [sp, #32]
-    umaal r3, lr, r10, r6
-    str   r3, [sp, #32]
-    ldr   r3, [sp, #36]
-    umaal r3, lr, r10, r7
-    str   r3, [sp, #36]
-    ldr   r3, [sp, #40]
-    umaal r3, lr, r10, r8
-    str   r3, [sp, #40]
-    mov   r3, #0
-    umaal r3, lr, r10, r9
-    str   r3, [sp, #44]
-    str   lr, [sp, #48]
+    vmov  r4, s14
+    vmov  r1, s15
+    adcs  r4, r4, r4
+    adcs  r1, r1, r1
+    vmov  r12, s3
+    umaal r4, lr, r12, r12
+    umaal r1, lr, r2, r2
+    vmov  s14, r4
+    vmov  s15, r1
 
-    mov   lr, #0
-    ldr   r3, [sp, #28]
-    umaal r3, lr, r11, r4
-    str   r3, [sp, #28]
-    ldr   r3, [sp, #32]
-    umaal r3, lr, r11, r5
-    str   r3, [sp, #32]
-    ldr   r3, [sp, #36]
-    umaal r3, lr, r11, r6
-    str   r3, [sp, #36]
-    ldr   r3, [sp, #40]
-    umaal r3, lr, r11, r7
-    str   r3, [sp, #40]
-    ldr   r3, [sp, #44]
-    umaal r3, lr, r11, r8
-    str   r3, [sp, #44]
-    ldr   r3, [sp, #48]
-    umaal r3, lr, r11, r9
-    str   r3, [sp, #48]
-    mov   r3, #0
-    umaal r3, lr, r11, r10
-    str   r3, [sp, #52]
-    str   lr, [sp, #56]
+    adcs  r5, r5, r5
+    adcs  r6, r6, r6
+    vmov  r12, s4
+    umaal r5, lr, r12, r12
+    umaal r6, lr, r2, r2
 
-    @ 交叉項乘 2：t[1..14] 左移 1 bit，t[15] = 進位（t[0] 視為 0，下面直接用）
-    ldr   r3, [sp, #4]
-    adds  r3, r3, r3
-    str   r3, [sp, #4]
-    ldr   r3, [sp, #8]
-    adcs  r3, r3, r3
-    str   r3, [sp, #8]
-    ldr   r3, [sp, #12]
-    adcs  r3, r3, r3
-    str   r3, [sp, #12]
-    ldr   r3, [sp, #16]
-    adcs  r3, r3, r3
-    str   r3, [sp, #16]
-    ldr   r3, [sp, #20]
-    adcs  r3, r3, r3
-    str   r3, [sp, #20]
-    ldr   r3, [sp, #24]
-    adcs  r3, r3, r3
-    str   r3, [sp, #24]
-    ldr   r3, [sp, #28]
-    adcs  r3, r3, r3
-    str   r3, [sp, #28]
-    ldr   r3, [sp, #32]
-    adcs  r3, r3, r3
-    str   r3, [sp, #32]
-    ldr   r3, [sp, #36]
-    adcs  r3, r3, r3
-    str   r3, [sp, #36]
-    ldr   r3, [sp, #40]
-    adcs  r3, r3, r3
-    str   r3, [sp, #40]
-    ldr   r3, [sp, #44]
-    adcs  r3, r3, r3
-    str   r3, [sp, #44]
-    ldr   r3, [sp, #48]
-    adcs  r3, r3, r3
-    str   r3, [sp, #48]
-    ldr   r3, [sp, #52]
-    adcs  r3, r3, r3
-    str   r3, [sp, #52]
-    ldr   r3, [sp, #56]
-    adcs  r3, r3, r3
-    str   r3, [sp, #56]
-    mov   r3, #0
-    adc   r3, r3, #0
-    str   r3, [sp, #60]
+    adcs  r7, r7, r7
+    adcs  r8, r8, r8
+    vmov  r12, s5
+    umaal r7, lr, r12, r12
+    umaal r8, lr, r2, r2
 
-    @ 對角項：t[2i], t[2i+1] += x_i^2，lr 當作 i 之間的進位
-    mov   lr, #0
-    mov   r3, #0
-    umaal r3, lr, r4, r4
-    str   r3, [sp, #0]
-    ldr   r3, [sp, #4]
-    adds  r3, r3, lr
-    str   r3, [sp, #4]
-    mov   lr, #0
-    adc   lr, lr, #0
-    ldr   r3, [sp, #8]
-    umaal r3, lr, r5, r5
-    str   r3, [sp, #8]
-    ldr   r3, [sp, #12]
-    adds  r3, r3, lr
-    str   r3, [sp, #12]
-    mov   lr, #0
-    adc   lr, lr, #0
-    ldr   r3, [sp, #16]
-    umaal r3, lr, r6, r6
-    str   r3, [sp, #16]
-    ldr   r3, [sp, #20]
-    adds  r3, r3, lr
-    str   r3, [sp, #20]
-    mov   lr, #0
-    adc   lr, lr, #0
-    ldr   r3, [sp, #24]
-    umaal r3, lr, r7, r7
-    str   r3, [sp, #24]
-    ldr   r3, [sp, #28]
-    adds  r3, r3, lr
-    str   r3, [sp, #28]
-    mov   lr, #0
-    adc   lr, lr, #0
-    ldr   r3, [sp, #32]
-    umaal r3, lr, r8, r8
-    str   r3, [sp, #32]
-    ldr   r3, [sp, #36]
-    adds  r3, r3, lr
-    str   r3, [sp, #36]
-    mov   lr, #0
-    adc   lr, lr, #0
-    ldr   r3, [sp, #40]
-    umaal r3, lr, r9, r9
-    str   r3, [sp, #40]
-    ldr   r3, [sp, #44]
-    adds  r3, r3, lr
-    str   r3, [sp, #44]
-    mov   lr, #0
-    adc   lr, lr, #0
-    ldr   r3, [sp, #48]
-    umaal r3, lr, r10, r10
-    str   r3, [sp, #48]
-    ldr   r3, [sp, #52]
-    adds  r3, r3, lr
-    str   r3, [sp, #52]
-    mov   lr, #0
-    adc   lr, lr, #0
-    ldr   r3, [sp, #56]
-    umaal r3, lr, r11, r11
-    str   r3, [sp, #56]
-    ldr   r3, [sp, #60]
-    adds  r3, r3, lr
-    str   r3, [sp, #60]
-    @ i = 7 的進位一定是 0（x^2 < 2^512），不用處理
+    adcs  r9, r9, r9
+    adcs  r10, r10, r10
+    vmov  r12, s6
+    umaal r9, lr, r12, r12
+    umaal r10, lr, r2, r2
 
+    adcs  r11, r11, r11
+    adcs  r3, r3, r3
+    vmov  r12, s7
+    umaal r11, lr, r12, r12
+    umaal r3, lr, r2, r2
+
+    @ r5-r11, r3 = t[8-15]
+    @ s8-s15 = t[0-7]
     REDUCTION
 
     stm   r0, {r4-r11}
-    add   sp, sp, #64
     pop   {r4-r11, pc}
