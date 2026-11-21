@@ -157,8 +157,7 @@ void fe25519_cswap(fe25519 *r, fe25519 *x, unsigned char b)
 
 void fe25519_neg(fe25519 *r, const fe25519 *x)
 {
-  fe25519 t = fe25519_zero;
-  fe25519_sub(r, &t, x);
+  fe25519_sub(r, &fe25519_zero, x);
 }
 
 void fe25519_pow2523(fe25519 *r, const fe25519 *x)

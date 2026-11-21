@@ -2,6 +2,8 @@
 #include <assert.h> //XXX: DEBUG
 #include "group.h"
 
+/* ---- 1. Constants, base point and internal point types ---- */
+
 /*
  * Arithmetic on the twisted Edwards curve -x^2 + y^2 = 1 + dx^2y^2
  * with d = -(121665/121666) = 37095705934669439343138083508754565189542113879843219016388785533085940283555
@@ -10,6 +12,7 @@
 
 /* d */
 static const fe25519 ge25519_ecd = {{0x135978a3, 0x75eb4dca, 0x4141d8ab, 0x00700a4d, 0x7779e898, 0x8cc74079, 0x2b6ffe73, 0x52036cee}};
+
 /* 2*d */
 static const fe25519 ge25519_ec2d = {{0x26b2f159, 0xebd69b94, 0x8283b156, 0x00e0149a, 0xeef3d130, 0x198e80f2, 0x56dffce7, 0x2406d9dc}};
 
@@ -19,6 +22,11 @@ const group_ge group_ge_neutral = {{{0}},
                                    {{1}},
                                    {{1}},
                                    {{0}}};
+
+const group_ge group_ge_base = {{{0x8f25d51a, 0xc9562d60, 0x9525a7b2, 0x692cc760, 0xfdd6dc5c, 0xc0a4e231, 0xcd6e53fe, 0x216936d3}},
+                              {{0x66666658, 0x66666666, 0x66666666, 0x66666666, 0x66666666, 0x66666666, 0x66666666, 0x66666666}},
+                              {{0x00000001, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000}},
+                              {{0xa5b7dda3, 0x6dde8ab3, 0x775152f5, 0x20f09f80, 0x64abe37d, 0x66ea4e8e, 0xd78b7665, 0x67875f0f}}};
 
 #define ge25519_p3 group_ge
 
@@ -43,6 +51,7 @@ typedef struct
   fe25519 y;
 } ge25519_aff;
 
+/* ---- 2. Internal formulas (p1p1 results and conversions) ---- */
 
 static void p1p1_to_p2(ge25519_p2 *r, const ge25519_p1p1 *p)
 {
@@ -55,6 +64,25 @@ static void p1p1_to_p3(ge25519_p3 *r, const ge25519_p1p1 *p)
 {
   p1p1_to_p2((ge25519_p2 *)r, p);
   fe25519_mul(&r->t, &p->x, &p->y);
+}
+
+/* See http://www.hyperelliptic.org/EFD/g1p/auto-twisted-extended-1.html#doubling-dbl-2008-hwcd */
+static void dbl_p1p1(ge25519_p1p1 *r, const ge25519_p2 *p)
+{
+  fe25519 a,b,c,d;
+  fe25519_square(&a, &p->x);
+  fe25519_square(&b, &p->y);
+  fe25519_square(&c, &p->z);
+  fe25519_add(&c, &c, &c);
+  fe25519_neg(&d, &a);
+
+  fe25519_add(&r->x, &p->x, &p->y);
+  fe25519_square(&r->x, &r->x);
+  fe25519_sub(&r->x, &r->x, &a);
+  fe25519_sub(&r->x, &r->x, &b);
+  fe25519_add(&r->z, &d, &b);
+  fe25519_sub(&r->t, &r->z, &c);
+  fe25519_sub(&r->y, &d, &b);
 }
 
 static void add_p1p1(ge25519_p1p1 *r, const ge25519_p3 *p, const ge25519_p3 *q)
@@ -71,6 +99,23 @@ static void add_p1p1(ge25519_p1p1 *r, const ge25519_p3 *p, const ge25519_p3 *q)
   fe25519_mul(&c, &c, &ge25519_ec2d);
   fe25519_mul(&d, &p->z, &q->z); /* D = Z1*2*Z2 */
   fe25519_add(&d, &d, &d);
+  fe25519_sub(&r->x, &b, &a); /* E = B-A */
+  fe25519_sub(&r->t, &d, &c); /* F = D-C */
+  fe25519_add(&r->z, &d, &c); /* G = D+C */
+  fe25519_add(&r->y, &b, &a); /* H = B+A */
+}
+
+static void add_p1p1_cached(ge25519_p1p1 *r, const ge25519_p3 *p, const group_ge_cached *q)
+{
+  fe25519 a, b, c, d;
+
+  fe25519_sub(&a, &p->y, &p->x); /* A = (Y1-X1)*(Y2-X2) */
+  fe25519_mul(&a, &a, &q->y_minus_x);
+  fe25519_add(&b, &p->x, &p->y); /* B = (Y1+X1)*(Y2+X2) */
+  fe25519_mul(&b, &b, &q->x_plus_y);
+  fe25519_mul(&c, &p->t, &q->t2d); /* C = T1*(2*d*x2*y2) */
+  fe25519_mul(&d, &p->z, &q->z); /* D = 2*Z1*/
+  
   fe25519_sub(&r->x, &b, &a); /* E = B-A */
   fe25519_sub(&r->t, &d, &c); /* F = D-C */
   fe25519_add(&r->z, &d, &c); /* G = D+C */
@@ -94,31 +139,7 @@ static void add_p1p1_special(ge25519_p1p1 *r, const ge25519_p3 *p, const group_g
   fe25519_add(&r->y, &b, &a); /* H = B+A */
 }
 
-/* See http://www.hyperelliptic.org/EFD/g1p/auto-twisted-extended-1.html#doubling-dbl-2008-hwcd */
-static void dbl_p1p1(ge25519_p1p1 *r, const ge25519_p2 *p)
-{
-  fe25519 a,b,c,d;
-  fe25519_square(&a, &p->x);
-  fe25519_square(&b, &p->y);
-  fe25519_square(&c, &p->z);
-  fe25519_add(&c, &c, &c);
-  fe25519_neg(&d, &a);
-
-  fe25519_add(&r->x, &p->x, &p->y);
-  fe25519_square(&r->x, &r->x);
-  fe25519_sub(&r->x, &r->x, &a);
-  fe25519_sub(&r->x, &r->x, &b);
-  fe25519_add(&r->z, &d, &b);
-  fe25519_sub(&r->t, &r->z, &c);
-  fe25519_sub(&r->y, &d, &b);
-}
-
-const group_ge group_ge_base = {{{0x8f25d51a, 0xc9562d60, 0x9525a7b2, 0x692cc760, 0xfdd6dc5c, 0xc0a4e231, 0xcd6e53fe, 0x216936d3}},
-                              {{0x66666658, 0x66666666, 0x66666666, 0x66666666, 0x66666666, 0x66666666, 0x66666666, 0x66666666}},
-                              {{0x00000001, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000}},
-                              {{0xa5b7dda3, 0x6dde8ab3, 0x775152f5, 0x20f09f80, 0x64abe37d, 0x66ea4e8e, 0xd78b7665, 0x67875f0f}}};
-
-
+/* ---- 3. Encoding (Ristretto) ---- */
 
 /* Packing and unpacking is using Hamburg's "ristretto" approach. See
  * https://eprint.iacr.org/2015/673 and
@@ -157,7 +178,7 @@ int group_ge_unpack(group_ge *r, const unsigned char x[GROUP_GE_PACKEDBYTES])
   fe25519_square(&chk, &isr);
   fe25519_mul(&chk, &chk, &t);
 
-  ret |= !fe25519_isone(&chk);
+  ret |= 1 ^ fe25519_isone(&chk);
 
   /* xden_inv = isr * yden */
   fe25519_mul(&xdeninv, &isr, &yden);
@@ -264,17 +285,33 @@ void group_ge_pack(unsigned char r[GROUP_GE_PACKEDBYTES], const group_ge *x)
   fe25519_pack(r, &s);
 }
 
+/* ---- 4. group_ge: extended (p3) and projective (p2) points ---- */
+
+void group_ge_setzero(group_ge *r){
+  r->x = fe25519_zero;
+  r->y = fe25519_one;
+  r->z = fe25519_one;
+  r->t = fe25519_zero;
+}
+
+void group_ge_cmov(group_ge *r, const group_ge *x, unsigned char b){
+  fe25519_cmov(&r->x, &x->x, b);
+  fe25519_cmov(&r->y, &x->y, b);
+  fe25519_cmov(&r->z, &x->z, b);
+  fe25519_cmov(&r->t, &x->t, b);
+}
+
+void group_ge_cswap(group_ge *r, group_ge *x, unsigned char b){
+	fe25519_cswap(&r->x, &x->x, b);
+	fe25519_cswap(&r->y, &x->y, b);
+	fe25519_cswap(&r->z, &x->z, b);
+	fe25519_cswap(&r->t, &x->t, b);
+}
+
 void group_ge_add(group_ge *r, const group_ge *x, const group_ge *y)
 {
   ge25519_p1p1 t;
   add_p1p1(&t, x, y);
-  p1p1_to_p3(r,&t);
-}
-
-void group_ge_add_special(group_ge *r, const group_ge *x, const group_ge_special *y)
-{
-  ge25519_p1p1 t;
-  add_p1p1_special(&t, x, y);
   p1p1_to_p3(r,&t);
 }
 
@@ -285,57 +322,34 @@ void group_ge_double(group_ge *r, const group_ge *x)
   p1p1_to_p3(r,&t);
 }
 
-void group_ge_cswap(group_ge *r, group_ge *x, unsigned char b){
-	fe25519_cswap(&r->x, &x->x, b);
-	fe25519_cswap(&r->y, &x->y, b);
-	fe25519_cswap(&r->z, &x->z, b);
-	fe25519_cswap(&r->t, &x->t, b);
+void group_ge_double_p2(group_ge *r, const group_ge *x){
+  ge25519_p1p1 t;
+  dbl_p1p1(&t, (ge25519_p2 *)x);
+  p1p1_to_p2((ge25519_p2 *)r, &t);
 }
 
-void group_ge_cmov(group_ge *r, const group_ge *x, unsigned char b){
-  fe25519_cmov(&r->x, &x->x, b);
-  fe25519_cmov(&r->y, &x->y, b);
-  fe25519_cmov(&r->z, &x->z, b);
-  fe25519_cmov(&r->t, &x->t, b);
-}
+/* ---- 5. group_ge_cached: window table entries (Y-X, Y+X, 2Z, 2dT) ---- */
 
-void group_ge_cmov_special(group_ge_special *r, const group_ge_special *x, unsigned char b){
-  fe25519_cmov(&r->x_plus_y, &x->x_plus_y, b);
-  fe25519_cmov(&r->t2d, &x->t2d, b);
-  fe25519_cmov(&r->y_minus_x, &x->y_minus_x, b);
-}
-
-void group_ge_setzero(group_ge *r){
-  r->x = fe25519_zero;
-  r->y = fe25519_one;
-  r->z = fe25519_one;
-  r->t = fe25519_zero;
-}
-
-void group_ge_setzero_special(group_ge_special *r)
-{
+void group_ge_setzero_cached(group_ge_cached *r){
   r->y_minus_x = fe25519_one;
   r->x_plus_y = fe25519_one;
+  r->z = fe25519_two;
   r->t2d = fe25519_zero;
 }
 
+void group_ge_cmov_cached(group_ge_cached *r, const group_ge_cached *x, unsigned char b){
+  fe25519_cmov(&r->y_minus_x, &x->y_minus_x, b);
+  fe25519_cmov(&r->x_plus_y, &x->x_plus_y, b);
+  fe25519_cmov(&r->z, &x->z, b);
+  fe25519_cmov(&r->t2d, &x->t2d, b);
+}
 
-
-static void add_p1p1_cached(ge25519_p1p1 *r, const ge25519_p3 *p, const group_ge_cached *q)
-{
-  fe25519 a, b, c, d;
-
-  fe25519_sub(&a, &p->y, &p->x); /* A = (Y1-X1)*(Y2-X2) */
-  fe25519_mul(&a, &a, &q->y_minus_x);
-  fe25519_add(&b, &p->x, &p->y); /* B = (Y1+X1)*(Y2+X2) */
-  fe25519_mul(&b, &b, &q->x_plus_y);
-  fe25519_mul(&c, &p->t, &q->t2d); /* C = T1*(2*d*x2*y2) */
-  fe25519_mul(&d, &p->z, &q->z); /* D = 2*Z1*/
-  
-  fe25519_sub(&r->x, &b, &a); /* E = B-A */
-  fe25519_sub(&r->t, &d, &c); /* F = D-C */
-  fe25519_add(&r->z, &d, &c); /* G = D+C */
-  fe25519_add(&r->y, &b, &a); /* H = B+A */
+void group_ge_neg_cached(group_ge_cached *r, const group_ge_cached *x){
+  fe25519 tmp = x->y_minus_x;
+  r->y_minus_x = x->x_plus_y;
+  r->x_plus_y = tmp;
+  r->z = x->z;
+  fe25519_neg(&r->t2d, &x->t2d);
 }
 
 void group_ge_to_cached(group_ge_cached *r, const group_ge *p){
@@ -357,30 +371,31 @@ void group_ge_add_cached_p2(group_ge *r, const group_ge *x, const group_ge_cache
   p1p1_to_p2((ge25519_p2 *)r, &t);
 }
 
-void group_ge_double_p2(group_ge *r, const group_ge *x){
-  ge25519_p1p1 t;
-  dbl_p1p1(&t, (ge25519_p2 *)x);
-  p1p1_to_p2((ge25519_p2 *)r, &t);
+/* ---- 6. group_ge_special: affine base-table entries (y-x, x+y, 2dxy) ---- */
+
+void group_ge_setzero_special(group_ge_special *r)
+{
+  r->y_minus_x = fe25519_one;
+  r->x_plus_y = fe25519_one;
+  r->t2d = fe25519_zero;
 }
 
-void group_ge_neg_cached(group_ge_cached *r, const group_ge_cached *x){
+void group_ge_cmov_special(group_ge_special *r, const group_ge_special *x, unsigned char b){
+  fe25519_cmov(&r->x_plus_y, &x->x_plus_y, b);
+  fe25519_cmov(&r->t2d, &x->t2d, b);
+  fe25519_cmov(&r->y_minus_x, &x->y_minus_x, b);
+}
+
+void group_ge_neg_special(group_ge_special *r, const group_ge_special *x){
   fe25519 tmp = x->y_minus_x;
   r->y_minus_x = x->x_plus_y;
   r->x_plus_y = tmp;
-  r->z = x->z;
-  fe25519_sub(&r->t2d, &fe25519_zero, &x->t2d);
+  fe25519_neg(&r->t2d, &x->t2d);
 }
 
-void group_ge_cmov_cached(group_ge_cached *r, const group_ge_cached *x, unsigned char b){
-  fe25519_cmov(&r->y_minus_x, &x->y_minus_x, b);
-  fe25519_cmov(&r->x_plus_y, &x->x_plus_y, b);
-  fe25519_cmov(&r->z, &x->z, b);
-  fe25519_cmov(&r->t2d, &x->t2d, b);
-}
-
-void group_ge_setzero_cached(group_ge_cached *r){
-  r->y_minus_x = fe25519_one;
-  r->x_plus_y = fe25519_one;
-  r->z = fe25519_two;
-  r->t2d = fe25519_zero;
+void group_ge_add_special(group_ge *r, const group_ge *x, const group_ge_special *y)
+{
+  ge25519_p1p1 t;
+  add_p1p1_special(&t, x, y);
+  p1p1_to_p3(r,&t);
 }
