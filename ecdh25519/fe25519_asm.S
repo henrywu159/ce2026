@@ -135,26 +135,37 @@ fe25519_sub:
     stm   r0, {r3-r10}
     pop   {r4-r11, pc}
 
-.macro MROW i, a0, a1, a2, a3, a4, a5, a6, a7, c, sdst
+.macro MROW2 i, a0, a1, a2, a3, a4, a5, a6, a7, c1, slo, shi
     ldr   r12, [r1, #4*\i]
-    mov   \c, #0
+    ldr   r2,  [r1, #4*\i+4]
+    mov   \c1, #0
     vmov  lr, s0
-    umaal \a0, \c, r12, lr
+    umaal \a0, \c1, r12, lr
+    vmov  \slo, \a0
+    mov   \a0, #0
+    umaal \a1, \a0, r2, lr
     vmov  lr, s1
-    umaal \a1, \c, r12, lr
+    umaal \a1, \c1, r12, lr
+    umaal \a2, \a0, r2, lr
     vmov  lr, s2
-    umaal \a2, \c, r12, lr
+    umaal \a2, \c1, r12, lr
+    umaal \a3, \a0, r2, lr
     vmov  lr, s3
-    umaal \a3, \c, r12, lr
+    umaal \a3, \c1, r12, lr
+    umaal \a4, \a0, r2, lr
     vmov  lr, s4
-    umaal \a4, \c, r12, lr
+    umaal \a4, \c1, r12, lr
+    umaal \a5, \a0, r2, lr
     vmov  lr, s5
-    umaal \a5, \c, r12, lr
+    umaal \a5, \c1, r12, lr
+    umaal \a6, \a0, r2, lr
     vmov  lr, s6
-    umaal \a6, \c, r12, lr
+    umaal \a6, \c1, r12, lr
+    umaal \a7, \a0, r2, lr
     vmov  lr, s7
-    umaal \a7, \c, r12, lr
-    vmov  \sdst, \a0
+    umaal \a7, \c1, r12, lr         @ 第 i 列先做完，c1 = t[i+8]
+    umaal \c1, \a0, r2, lr          @ 第 i+1 列加進 t[i+8]，a0 = t[i+9]
+    vmov  \shi, \a1
 .endm
 
 .macro REDUCTION
@@ -207,14 +218,10 @@ fe25519_mul:
     mov   r10, #0
     mov   r11, #0
 
-    MROW  0, r6, r7, r8, r9, r10, r11, r3, r4, r5, s8
-    MROW  1, r7, r8, r9, r10, r11, r3, r4, r5, r6, s9
-    MROW  2, r8, r9, r10, r11, r3, r4, r5, r6, r7, s10
-    MROW  3, r9, r10, r11, r3, r4, r5, r6, r7, r8, s11
-    MROW  4, r10, r11, r3, r4, r5, r6, r7, r8, r9, s12
-    MROW  5, r11, r3, r4, r5, r6, r7, r8, r9, r10, s13
-    MROW  6, r3, r4, r5, r6, r7, r8, r9, r10, r11, s14
-    MROW  7, r4, r5, r6, r7, r8, r9, r10, r11, r3, s15
+    MROW2 0, r6, r7, r8, r9, r10, r11, r3, r4, r5, s8, s9
+    MROW2 2, r8, r9, r10, r11, r3, r4, r5, r6, r7, s10, s11
+    MROW2 4, r10, r11, r3, r4, r5, r6, r7, r8, r9, s12, s13
+    MROW2 6, r3, r4, r5, r6, r7, r8, r9, r10, r11, s14, s15
 
     @ r5-r11, r3 = t[8-15]
     @ s8-s15 = t[0-7]

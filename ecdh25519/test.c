@@ -71,7 +71,7 @@ static int run_tests(void)
 /* ------------------------------------------------------------------------
  * Field tests (step 1.2).  Build with: make PLATFORM=qemu TEST=FIELD_TEST
  * Add HAVE_MUL512 to TEST once an asm fe25519_mul512 exists.
- * Design: note/guide/02_field_test.md
+ * Usage: note/done.md
  * ---------------------------------------------------------------------- */
 #ifdef FIELD_TEST
 #include "fe25519.h"
@@ -346,7 +346,7 @@ static void ft_inplace(const fe25519 *x, const fe25519 *y)
 }
 
 #ifdef HAVE_MUL512
-/* Multiplication only, 16-word output (guide/05 §0.2). */
+/* Multiplication only, 16-word output, compared word by word with ref_mul512. */
 static void ft_mul512_one(const fe25519 *x, const fe25519 *y)
 {
   uint32_t got[16], want[16];
@@ -445,7 +445,7 @@ static int run_field_tests(void)
 /* ------------------------------------------------------------------------
  * Golden output (step 1.1).  Build with: make PLATFORM=qemu TEST=GOLDEN
  * Save the lines between BEGIN/END and diff them against
- * note/golden_851d687.txt after every change.
+ * note/data/golden_851d687.txt after every change.
  * ---------------------------------------------------------------------- */
 #ifdef GOLDEN
 static void golden_line(const char *tag, int idx, int ret, const unsigned char b[32])
