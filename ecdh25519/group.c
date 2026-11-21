@@ -318,3 +318,69 @@ void group_ge_setzero_special(group_ge_special *r)
   r->x_plus_y = fe25519_one;
   r->t2d = fe25519_zero;
 }
+
+
+
+static void add_p1p1_cached(ge25519_p1p1 *r, const ge25519_p3 *p, const group_ge_cached *q)
+{
+  fe25519 a, b, c, d;
+
+  fe25519_sub(&a, &p->y, &p->x); /* A = (Y1-X1)*(Y2-X2) */
+  fe25519_mul(&a, &a, &q->y_minus_x);
+  fe25519_add(&b, &p->x, &p->y); /* B = (Y1+X1)*(Y2+X2) */
+  fe25519_mul(&b, &b, &q->x_plus_y);
+  fe25519_mul(&c, &p->t, &q->t2d); /* C = T1*(2*d*x2*y2) */
+  fe25519_mul(&d, &p->z, &q->z); /* D = 2*Z1*/
+  
+  fe25519_sub(&r->x, &b, &a); /* E = B-A */
+  fe25519_sub(&r->t, &d, &c); /* F = D-C */
+  fe25519_add(&r->z, &d, &c); /* G = D+C */
+  fe25519_add(&r->y, &b, &a); /* H = B+A */
+}
+
+void group_ge_to_cached(group_ge_cached *r, const group_ge *p){
+  fe25519_sub(&r->y_minus_x, &p->y, &p->x);
+  fe25519_add(&r->x_plus_y, &p->y, &p->x);
+  fe25519_double(&r->z, &p->z);
+  fe25519_mul(&r->t2d, &p->t, &ge25519_ec2d);
+}
+
+void group_ge_add_cached(group_ge *r, const group_ge *x, const group_ge_cached *y){
+  ge25519_p1p1 t;
+  add_p1p1_cached(&t, x, y);
+  p1p1_to_p3(r, &t);
+}
+
+void group_ge_add_cached_p2(group_ge *r, const group_ge *x, const group_ge_cached *y){
+  ge25519_p1p1 t;
+  add_p1p1_cached(&t, x, y);
+  p1p1_to_p2((ge25519_p2 *)r, &t);
+}
+
+void group_ge_double_p2(group_ge *r, const group_ge *x){
+  ge25519_p1p1 t;
+  dbl_p1p1(&t, (ge25519_p2 *)x);
+  p1p1_to_p2((ge25519_p2 *)r, &t);
+}
+
+void group_ge_neg_cached(group_ge_cached *r, const group_ge_cached *x){
+  fe25519 tmp = x->y_minus_x;
+  r->y_minus_x = x->x_plus_y;
+  r->x_plus_y = tmp;
+  r->z = x->z;
+  fe25519_sub(&r->t2d, &fe25519_zero, &x->t2d);
+}
+
+void group_ge_cmov_cached(group_ge_cached *r, const group_ge_cached *x, unsigned char b){
+  fe25519_cmov(&r->y_minus_x, &x->y_minus_x, b);
+  fe25519_cmov(&r->x_plus_y, &x->x_plus_y, b);
+  fe25519_cmov(&r->z, &x->z, b);
+  fe25519_cmov(&r->t2d, &x->t2d, b);
+}
+
+void group_ge_setzero_cached(group_ge_cached *r){
+  r->y_minus_x = fe25519_one;
+  r->x_plus_y = fe25519_one;
+  r->z = fe25519_two;
+  r->t2d = fe25519_zero;
+}
