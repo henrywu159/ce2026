@@ -105,7 +105,7 @@ static void add_p1p1(ge25519_p1p1 *r, const ge25519_p3 *p, const ge25519_p3 *q)
   fe25519_add(&r->y, &b, &a); /* H = B+A */
 }
 
-static void add_p1p1_cached(ge25519_p1p1 *r, const ge25519_p3 *p, const group_ge_cached *q)
+static void add_p1p1_proj_niels(ge25519_p1p1 *r, const ge25519_p3 *p, const group_ge_proj_niels *q)
 {
   fe25519 a, b, c, d;
 
@@ -122,7 +122,7 @@ static void add_p1p1_cached(ge25519_p1p1 *r, const ge25519_p3 *p, const group_ge
   fe25519_add(&r->y, &b, &a); /* H = B+A */
 }
 
-static void add_p1p1_special(ge25519_p1p1 *r, const ge25519_p3 *p, const group_ge_special *q)
+static void add_p1p1_affine_niels(ge25519_p1p1 *r, const ge25519_p3 *p, const group_ge_affine_niels *q)
 {
   fe25519 a, b, c, d;
 
@@ -328,74 +328,32 @@ void group_ge_double_p2(group_ge *r, const group_ge *x){
   p1p1_to_p2((ge25519_p2 *)r, &t);
 }
 
-/* ---- 5. group_ge_cached: window table entries (Y-X, Y+X, 2Z, 2dT) ---- */
+/* ---- 5. group_ge_proj_niels: window table entries (Y-X, Y+X, 2Z, 2dT) ---- */
 
-void group_ge_setzero_cached(group_ge_cached *r){
-  r->y_minus_x = fe25519_one;
-  r->x_plus_y = fe25519_one;
-  r->z = fe25519_two;
-  r->t2d = fe25519_zero;
-}
-
-void group_ge_cmov_cached(group_ge_cached *r, const group_ge_cached *x, unsigned char b){
-  fe25519_cmov(&r->y_minus_x, &x->y_minus_x, b);
-  fe25519_cmov(&r->x_plus_y, &x->x_plus_y, b);
-  fe25519_cmov(&r->z, &x->z, b);
-  fe25519_cmov(&r->t2d, &x->t2d, b);
-}
-
-void group_ge_neg_cached(group_ge_cached *r, const group_ge_cached *x){
-  fe25519 tmp = x->y_minus_x;
-  r->y_minus_x = x->x_plus_y;
-  r->x_plus_y = tmp;
-  r->z = x->z;
-  fe25519_neg(&r->t2d, &x->t2d);
-}
-
-void group_ge_to_cached(group_ge_cached *r, const group_ge *p){
+void group_ge_to_proj_niels(group_ge_proj_niels *r, const group_ge *p){
   fe25519_sub(&r->y_minus_x, &p->y, &p->x);
   fe25519_add(&r->x_plus_y, &p->y, &p->x);
   fe25519_double(&r->z, &p->z);
   fe25519_mul(&r->t2d, &p->t, &ge25519_ec2d);
 }
 
-void group_ge_add_cached(group_ge *r, const group_ge *x, const group_ge_cached *y){
+void group_ge_add_proj_niels(group_ge *r, const group_ge *x, const group_ge_proj_niels *y){
   ge25519_p1p1 t;
-  add_p1p1_cached(&t, x, y);
+  add_p1p1_proj_niels(&t, x, y);
   p1p1_to_p3(r, &t);
 }
 
-void group_ge_add_cached_p2(group_ge *r, const group_ge *x, const group_ge_cached *y){
+void group_ge_add_proj_niels_p2(group_ge *r, const group_ge *x, const group_ge_proj_niels *y){
   ge25519_p1p1 t;
-  add_p1p1_cached(&t, x, y);
+  add_p1p1_proj_niels(&t, x, y);
   p1p1_to_p2((ge25519_p2 *)r, &t);
 }
 
-/* ---- 6. group_ge_special: affine base-table entries (y-x, x+y, 2dxy) ---- */
+/* ---- 6. group_ge_affine_niels: affine base-table entries (y-x, x+y, 2dxy) ---- */
 
-void group_ge_setzero_special(group_ge_special *r)
-{
-  r->y_minus_x = fe25519_one;
-  r->x_plus_y = fe25519_one;
-  r->t2d = fe25519_zero;
-}
-
-void group_ge_cmov_special(group_ge_special *r, const group_ge_special *x, unsigned char b){
-  fe25519_cmov(&r->x_plus_y, &x->x_plus_y, b);
-  fe25519_cmov(&r->t2d, &x->t2d, b);
-  fe25519_cmov(&r->y_minus_x, &x->y_minus_x, b);
-}
-
-void group_ge_neg_special(group_ge_special *r, const group_ge_special *x){
-  fe25519 tmp = x->y_minus_x;
-  r->y_minus_x = x->x_plus_y;
-  r->x_plus_y = tmp;
-  fe25519_neg(&r->t2d, &x->t2d);
-}
-
-void group_ge_add_special(group_ge *r, const group_ge *x, const group_ge_special *y)
+void group_ge_add_affine_niels(group_ge *r, const group_ge *x, const group_ge_affine_niels *y)
 {
   ge25519_p1p1 t;
-  add_p1p1_special(&t, x, y);
+  add_p1p1_affine_niels(&t, x, y);
   p1p1_to_p3(r,&t);
 }

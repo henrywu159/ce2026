@@ -16,19 +16,20 @@ const fe25519 fe25519_m1 = {{0xffffffec, 0xffffffff, 0xffffffff, 0xffffffff, 0xf
 
 
 
-static uint32_t equal(uint32_t a,uint32_t b) /* 16-bit inputs */
-{
-  uint64_t x = a ^ b; /* 0: yes; 1..65535: no */
-  x -= 1; /* 4294967295: yes; 0..65534: no */
-  x >>= 63; /* 1: yes; 0: no */
+static inline uint32_t value_barrier(uint32_t x){
+  __asm__("" : "+r"(x)); 
   return x;
 }
 
-static uint32_t ge(uint32_t a,uint32_t b) /* 16-bit inputs */
-{
+static uint32_t equal(uint32_t a, uint32_t b) {
+  uint64_t x = (uint64_t)(a ^ b) - 1; 
+  return value_barrier(x >> 63);
+}
+
+static uint32_t ge(uint32_t a, uint32_t b) {
   uint64_t x = (uint64_t)a - (uint64_t)b;
-  x >>= 63;
-  return x ^ 1;
+  uint32_t hi = value_barrier(x >> 32);
+  return value_barrier((hi >> 31) ^ 1);
 }
 
 static uint32_t times19(uint32_t a)
