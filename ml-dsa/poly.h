@@ -9,16 +9,16 @@ typedef struct {
 } poly;
 
 #define poly_reduce DILITHIUM_NAMESPACE(poly_reduce)
-void poly_reduce(poly *a);
+void poly_reduce(poly *a);                /* asm：poly.S */
 #define poly_caddq DILITHIUM_NAMESPACE(poly_caddq)
-void poly_caddq(poly *a);
+void poly_caddq(poly *a);                 /* asm：poly.S */
 
 #define poly_add DILITHIUM_NAMESPACE(poly_add)
-void poly_add(poly *c, const poly *a, const poly *b);
+void poly_add(poly *c, const poly *a, const poly *b);   /* asm：poly.S */
 #define poly_sub DILITHIUM_NAMESPACE(poly_sub)
-void poly_sub(poly *c, const poly *a, const poly *b);
+void poly_sub(poly *c, const poly *a, const poly *b);   /* asm：poly.S */
 #define poly_shiftl DILITHIUM_NAMESPACE(poly_shiftl)
-void poly_shiftl(poly *a);
+void poly_shiftl(poly *a);                /* asm：poly.S */
 
 #define poly_ntt DILITHIUM_NAMESPACE(poly_ntt)
 void poly_ntt(poly *a);
