@@ -5,6 +5,7 @@
 .thumb
 
 #define Q 8380417
+#define Qinv 4236238847
 
 .macro SHIFT a
     lsl \a, \a, #13
@@ -137,3 +138,34 @@ DILITHIUM_NAMESPACE(poly_sub):
     ADDSUB sub
 
 .size DILITHIUM_NAMESPACE(poly_sub), .-DILITHIUM_NAMESPACE(poly_sub)
+
+
+.macro MONT_REDUCE a, b, tmp, q, qinv
+    smull \tmp, \a, \a, \b
+    mul   \b, \tmp, \qinv
+    smlal \tmp, \a, \b, \q
+.endm
+
+.global DILITHIUM_NAMESPACE(poly_pointwise_montgomery)
+.type DILITHIUM_NAMESPACE(poly_pointwise_montgomery), %function
+.align 2
+DILITHIUM_NAMESPACE(poly_pointwise_montgomery):
+    push  {r4-r11, lr}
+
+    movw  r12, #:lower16:Qinv
+    movt  r12, #:upper16:Qinv
+    movw  lr,  #:lower16:Q
+    movt  lr,  #:upper16:Q
+
+.rept 64
+    ldm   r1!, {r3-r6}
+    ldm   r2!, {r7-r10}
+    MONT_REDUCE r3, r7, r11, lr, r12
+    MONT_REDUCE r4, r8, r11, lr, r12
+    MONT_REDUCE r5, r9, r11, lr, r12
+    MONT_REDUCE r6, r10, r11, lr, r12
+    stm   r0!, {r3-r6}
+.endr
+
+    pop   {r4-r11, pc}
+.size DILITHIUM_NAMESPACE(poly_pointwise_montgomery), .-DILITHIUM_NAMESPACE(poly_pointwise_montgomery)
