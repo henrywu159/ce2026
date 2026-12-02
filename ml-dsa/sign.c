@@ -113,21 +113,23 @@ int crypto_sign_signature_internal(uint8_t *sig,
                                    const uint8_t *sk)
 {
   unsigned int n;
-  uint8_t seedbuf[2*SEEDBYTES + TRBYTES + 2*CRHBYTES];
-  uint8_t *rho, *tr, *key, *mu, *rhoprime;
+  int i;
+  uint8_t seedbuf[2*CRHBYTES];
+  const uint8_t *rho, *tr, *key;
+  uint8_t *mu, *rhoprime;
   uint16_t nonce = 0;
   // polyvecl mat[K], s1, y, z;
-  polyvecl s1, y, z;
-  polyveck t0, s2, w1, w0, h;
+  polyvecl y, z;
+  polyveck w1, w0, h;
   poly cp;
   keccak_state state;
 
-  rho = seedbuf;
-  tr = rho + SEEDBYTES;
-  key = tr + TRBYTES;
-  mu = key + SEEDBYTES;
+  mu = seedbuf;
   rhoprime = mu + CRHBYTES;
-  unpack_sk(rho, tr, key, &t0, &s1, &s2, sk);
+
+  rho = sk;
+  key = sk + SEEDBYTES;
+  tr = sk + 2 * SEEDBYTES;
 
   /* Compute mu = CRH(tr, pre, msg) */
   shake256_init(&state);
@@ -146,9 +148,9 @@ int crypto_sign_signature_internal(uint8_t *sig,
   shake256_squeeze(rhoprime, CRHBYTES, &state);
 
   /* Expand matrix and transform vectors */
-  polyvecl_ntt(&s1);
-  polyveck_ntt(&s2);
-  polyveck_ntt(&t0);
+  // polyvecl_ntt(&s1);
+  // polyveck_ntt(&s2);
+  // polyveck_ntt(&t0);
 
 rej:
   /* Sample intermediate vector y */
@@ -175,7 +177,12 @@ rej:
   poly_ntt(&cp);
 
   /* Compute z, reject if it reveals secret */
-  polyvecl_pointwise_poly_montgomery(&z, &cp, &s1);
+  // polyvecl_pointwise_poly_montgomery(&z, &cp, &s1);
+  for(i = 0; i < L; i++){
+    polyeta_unpack(&z.vec[i], sk + 2 * SEEDBYTES + TRBYTES + i*POLYETA_PACKEDBYTES);
+    poly_ntt(&z.vec[i]);
+    poly_pointwise_montgomery(&z.vec[i], &cp, &z.vec[i]);
+  }
   polyvecl_invntt_tomont(&z);
   polyvecl_add(&z, &z, &y);
   polyvecl_reduce(&z);
@@ -184,7 +191,12 @@ rej:
 
   /* Check that subtracting cs2 does not change high bits of w and low bits
    * do not reveal secret information */
-  polyveck_pointwise_poly_montgomery(&h, &cp, &s2);
+  // polyveck_pointwise_poly_montgomery(&h, &cp, &s2);
+  for(i = 0; i < K; i++){
+    polyeta_unpack(&h.vec[i], sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES);
+    poly_ntt(&h.vec[i]);
+    poly_pointwise_montgomery(&h.vec[i], &cp, &h.vec[i]);
+  }
   polyveck_invntt_tomont(&h);
   polyveck_sub(&w0, &w0, &h);
   polyveck_reduce(&w0);
@@ -192,7 +204,12 @@ rej:
     goto rej;
 
   /* Compute hints for w1 */
-  polyveck_pointwise_poly_montgomery(&h, &cp, &t0);
+  // polyveck_pointwise_poly_montgomery(&h, &cp, &t0);
+  for(i = 0; i < K; i++){
+    polyt0_unpack(&h.vec[i], sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + K*POLYETA_PACKEDBYTES + i*POLYT0_PACKEDBYTES);
+    poly_ntt(&h.vec[i]);
+    poly_pointwise_montgomery(&h.vec[i], &cp, &h.vec[i]);
+  }
   polyveck_invntt_tomont(&h);
   polyveck_reduce(&h);
   if(polyveck_chknorm(&h, GAMMA2))
