@@ -17,8 +17,99 @@ extern uint64_t *tred, *tadd, *tmul, *tround, *tsample, *tpack;
 #define DBENCH_STOP(t)
 #endif
 
-/* poly_reduce、poly_caddq、poly_add、poly_sub、poly_shiftl 改寫成 asm，在 poly.S。
- * 原本的 C 版在 git（dfe62d3 的 poly.c）可以找回來。 */
+/*************************************************
+* Name:        poly_reduce
+*
+* Description: Inplace reduction of all coefficients of polynomial to
+*              representative in [-6283008,6283008].
+*
+* Arguments:   - poly *a: pointer to input/output polynomial
+**************************************************/
+// void poly_reduce(poly *a) {
+//   unsigned int i;
+//   DBENCH_START();
+
+//   for(i = 0; i < N; ++i)
+//     a->coeffs[i] = reduce32(a->coeffs[i]);
+
+//   DBENCH_STOP(*tred);
+// }
+
+/*************************************************
+* Name:        poly_caddq
+*
+* Description: For all coefficients of in/out polynomial add Q if
+*              coefficient is negative.
+*
+* Arguments:   - poly *a: pointer to input/output polynomial
+**************************************************/
+// void poly_caddq(poly *a) {
+//   unsigned int i;
+//   DBENCH_START();
+
+//   for(i = 0; i < N; ++i)
+//     a->coeffs[i] = caddq(a->coeffs[i]);
+
+//   DBENCH_STOP(*tred);
+// }
+
+/*************************************************
+* Name:        poly_add
+*
+* Description: Add polynomials. No modular reduction is performed.
+*
+* Arguments:   - poly *c: pointer to output polynomial
+*              - const poly *a: pointer to first summand
+*              - const poly *b: pointer to second summand
+**************************************************/
+// void poly_add(poly *c, const poly *a, const poly *b)  {
+//   unsigned int i;
+//   DBENCH_START();
+
+//   for(i = 0; i < N; ++i)
+//     c->coeffs[i] = a->coeffs[i] + b->coeffs[i];
+
+//   DBENCH_STOP(*tadd);
+// }
+
+/*************************************************
+* Name:        poly_sub
+*
+* Description: Subtract polynomials. No modular reduction is
+*              performed.
+*
+* Arguments:   - poly *c: pointer to output polynomial
+*              - const poly *a: pointer to first input polynomial
+*              - const poly *b: pointer to second input polynomial to be
+*                               subtraced from first input polynomial
+**************************************************/
+// void poly_sub(poly *c, const poly *a, const poly *b) {
+//   unsigned int i;
+//   DBENCH_START();
+
+//   for(i = 0; i < N; ++i)
+//     c->coeffs[i] = a->coeffs[i] - b->coeffs[i];
+
+//   DBENCH_STOP(*tadd);
+// }
+
+/*************************************************
+* Name:        poly_shiftl
+*
+* Description: Multiply polynomial by 2^D without modular reduction. Assumes
+*              input coefficients to be less than 2^{31-D} in absolute value.
+*
+* Arguments:   - poly *a: pointer to input/output polynomial
+**************************************************/
+// void poly_shiftl(poly *a) {
+//   unsigned int i;
+//   DBENCH_START();
+
+//   for(i = 0; i < N; ++i)
+//     a->coeffs[i] <<= D;
+
+//   DBENCH_STOP(*tmul);
+// }
 
 /*************************************************
 * Name:        poly_ntt
@@ -52,6 +143,27 @@ void poly_invntt_tomont(poly *a) {
 
   DBENCH_STOP(*tmul);
 }
+
+/*************************************************
+* Name:        poly_pointwise_montgomery
+*
+* Description: Pointwise multiplication of polynomials in NTT domain
+*              representation and multiplication of resulting polynomial
+*              by 2^{-32}.
+*
+* Arguments:   - poly *c: pointer to output polynomial
+*              - const poly *a: pointer to first input polynomial
+*              - const poly *b: pointer to second input polynomial
+**************************************************/
+// void poly_pointwise_montgomery(poly *c, const poly *a, const poly *b) {
+//   unsigned int i;
+//   DBENCH_START();
+
+//   for(i = 0; i < N; ++i)
+//     c->coeffs[i] = montgomery_reduce((int64_t)a->coeffs[i] * b->coeffs[i]);
+
+//   DBENCH_STOP(*tmul);
+// }
 
 /*************************************************
 * Name:        poly_power2round
