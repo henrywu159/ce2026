@@ -46,22 +46,22 @@ static const int32_t zetas[N] = {
 *
 * Arguments:   - uint32_t p[N]: input/output coefficient array
 **************************************************/
-void ntt(int32_t a[N]) {
-  unsigned int len, start, j, k;
-  int32_t zeta, t;
+// void ntt(int32_t a[N]) {
+//   unsigned int len, start, j, k;
+//   int32_t zeta, t;
 
-  k = 0;
-  for(len = 128; len > 0; len >>= 1) {
-    for(start = 0; start < N; start = j + len) {
-      zeta = zetas[++k];
-      for(j = start; j < start + len; ++j) {
-        t = montgomery_reduce((int64_t)zeta * a[j + len]);
-        a[j + len] = a[j] - t;
-        a[j] = a[j] + t;
-      }
-    }
-  }
-}
+//   k = 0;
+//   for(len = 128; len > 0; len >>= 1) {
+//     for(start = 0; start < N; start = j + len) {
+//       zeta = zetas[++k];
+//       for(j = start; j < start + len; ++j) {
+//         t = montgomery_reduce((int64_t)zeta * a[j + len]);
+//         a[j + len] = a[j] - t;
+//         a[j] = a[j] + t;
+//       }
+//     }
+//   }
+// }
 
 /*************************************************
 * Name:        invntt_tomont
@@ -74,25 +74,25 @@ void ntt(int32_t a[N]) {
 *
 * Arguments:   - uint32_t p[N]: input/output coefficient array
 **************************************************/
-void invntt_tomont(int32_t a[N]) {
-  unsigned int start, len, j, k;
-  int32_t t, zeta;
-  const int32_t f = 41978; // mont^2/256
+// void invntt_tomont(int32_t a[N]) {
+//   unsigned int start, len, j, k;
+//   int32_t t, zeta;
+//   const int32_t f = 41978; // mont^2/256
 
-  k = 256;
-  for(len = 1; len < N; len <<= 1) {
-    for(start = 0; start < N; start = j + len) {
-      zeta = -zetas[--k];
-      for(j = start; j < start + len; ++j) {
-        t = a[j];
-        a[j] = t + a[j + len];
-        a[j + len] = t - a[j + len];
-        a[j + len] = montgomery_reduce((int64_t)zeta * a[j + len]);
-      }
-    }
-  }
+//   k = 256;
+//   for(len = 1; len < N; len <<= 1) {
+//     for(start = 0; start < N; start = j + len) {
+//       zeta = -zetas[--k];
+//       for(j = start; j < start + len; ++j) {
+//         t = a[j];
+//         a[j] = t + a[j + len];
+//         a[j + len] = t - a[j + len];
+//         a[j + len] = montgomery_reduce((int64_t)zeta * a[j + len]);
+//       }
+//     }
+//   }
 
-  for(j = 0; j < N; ++j) {
-    a[j] = montgomery_reduce((int64_t)f * a[j]);
-  }
-}
+//   for(j = 0; j < N; ++j) {
+//     a[j] = montgomery_reduce((int64_t)f * a[j]);
+//   }
+// }
