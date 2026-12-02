@@ -1,18 +1,3 @@
-@ ntt.S — 第 2 版：合併層（AHKS22 §4.1 的 3-3-2 切法），見 note/howto/steps/11、12
-@
-@   void ntt(int32_t a[256]);             正轉，跟 ntt_ref 逐係數一樣
-@   void invntt_tomont(int32_t a[256]);   逆轉＋乘 2^32，跟 invntt_tomont_ref 同餘、|a| < q
-@
-@ 想法：一層一層做的話，每一層都要把 256 個係數 load 一次、store 一次（8 層共 2048 次 load）。
-@ 改成「一次 load 8 個係數到 r4–r11，在暫存器裡連做 3 層，再 store 回去」，
-@ 8 層只要 3 趟，load／store 少了大約 3/8。zeta 先用 vldm 搬到 s0–s7，要用時 vmov（1 cycle）。
-@
-@ 正轉：pass 1 = layer 1–3（len 128, 64, 32），pass 2 = layer 4–6（len 16, 8, 4），
-@       pass 3 = layer 7–8（len 2, 1）
-@ 逆轉：pass A = len 1, 2；pass B = len 4, 8, 16；pass C = len 32, 64, 128，最後的 ×f 併進 pass C
-@
-@ zeta 表由 tools/verify_math.py 產生（ntt_zetas.inc），順序就是下面讀的順序。
-
 #include "config.h"
 
 .syntax unified

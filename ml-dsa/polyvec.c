@@ -13,20 +13,30 @@
 * Arguments:   - polyvecl mat[K]: output matrix
 *              - const uint8_t rho[]: byte array containing seed rho
 **************************************************/
-void polyvec_matrix_expand(polyvecl mat[K], const uint8_t rho[SEEDBYTES]) {
-  unsigned int i, j;
-
-  for(i = 0; i < K; ++i)
+void polyvec_matrix_pointwise_rho(polyveck *t, const uint8_t rho[SEEDBYTES], const polyvecl *v) {
+  polyvecl row;                               // 5 KiB，只存一列
+  int i, j;
+  for(i = 0; i < K; ++i) {
     for(j = 0; j < L; ++j)
-      poly_uniform(&mat[i].vec[j], rho, (i << 8) + j);
+      poly_uniform(&row.vec[j], rho, (i << 8) + j);
+    polyvecl_pointwise_acc_montgomery(&t->vec[i], &row, v);   // polyvec.S 照用
+  }
 }
 
-void polyvec_matrix_pointwise_montgomery(polyveck *t, const polyvecl mat[K], const polyvecl *v) {
-  unsigned int i;
+// void polyvec_matrix_expand(polyvecl mat[K], const uint8_t rho[SEEDBYTES]) {
+//   unsigned int i, j;
 
-  for(i = 0; i < K; ++i)
-    polyvecl_pointwise_acc_montgomery(&t->vec[i], &mat[i], v);
-}
+//   for(i = 0; i < K; ++i)
+//     for(j = 0; j < L; ++j)
+//       poly_uniform(&mat[i].vec[j], rho, (i << 8) + j);
+// }
+
+// void polyvec_matrix_pointwise_montgomery(polyveck *t, const polyvecl mat[K], const polyvecl *v) {
+//   unsigned int i;
+
+//   for(i = 0; i < K; ++i)
+//     polyvecl_pointwise_acc_montgomery(&t->vec[i], &mat[i], v);
+// }
 
 /**************************************************************/
 /************ Vectors of polynomials of length L **************/

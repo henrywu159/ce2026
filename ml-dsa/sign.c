@@ -27,7 +27,7 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
   uint8_t seedbuf[2*SEEDBYTES + CRHBYTES];
   uint8_t tr[TRBYTES];
   const uint8_t *rho, *rhoprime, *key;
-  polyvecl mat[K];
+  // polyvecl mat[K];
   polyvecl s1, s1hat;
   polyveck s2, t1, t0;
 
@@ -40,9 +40,6 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
   rhoprime = rho + SEEDBYTES;
   key = rhoprime + CRHBYTES;
 
-  /* Expand matrix */
-  polyvec_matrix_expand(mat, rho);
-
   /* Sample short vectors s1 and s2 */
   polyvecl_uniform_eta(&s1, rhoprime, 0);
   polyveck_uniform_eta(&s2, rhoprime, L);
@@ -50,7 +47,7 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
   /* Matrix-vector multiplication */
   s1hat = s1;
   polyvecl_ntt(&s1hat);
-  polyvec_matrix_pointwise_montgomery(&t1, mat, &s1hat);
+  polyvec_matrix_pointwise_rho(&t1, rho, &s1hat);
   polyveck_reduce(&t1);
   polyveck_invntt_tomont(&t1);
 
@@ -119,7 +116,8 @@ int crypto_sign_signature_internal(uint8_t *sig,
   uint8_t seedbuf[2*SEEDBYTES + TRBYTES + 2*CRHBYTES];
   uint8_t *rho, *tr, *key, *mu, *rhoprime;
   uint16_t nonce = 0;
-  polyvecl mat[K], s1, y, z;
+  // polyvecl mat[K], s1, y, z;
+  polyvecl s1, y, z;
   polyveck t0, s2, w1, w0, h;
   poly cp;
   keccak_state state;
@@ -148,7 +146,6 @@ int crypto_sign_signature_internal(uint8_t *sig,
   shake256_squeeze(rhoprime, CRHBYTES, &state);
 
   /* Expand matrix and transform vectors */
-  polyvec_matrix_expand(mat, rho);
   polyvecl_ntt(&s1);
   polyveck_ntt(&s2);
   polyveck_ntt(&t0);
@@ -160,7 +157,7 @@ rej:
   /* Matrix-vector multiplication */
   z = y;
   polyvecl_ntt(&z);
-  polyvec_matrix_pointwise_montgomery(&w1, mat, &z);
+  polyvec_matrix_pointwise_rho(&w1, rho, &z);
   polyveck_reduce(&w1);
   polyveck_invntt_tomont(&w1);
 
@@ -325,7 +322,8 @@ int crypto_sign_verify_internal(const uint8_t *sig,
   uint8_t c[CTILDEBYTES];
   uint8_t c2[CTILDEBYTES];
   poly cp;
-  polyvecl mat[K], z;
+  // polyvecl mat[K], z;
+  polyvecl z;
   polyveck t1, w1, h;
   keccak_state state;
 
@@ -349,10 +347,9 @@ int crypto_sign_verify_internal(const uint8_t *sig,
 
   /* Matrix-vector multiplication; compute Az - c2^dt1 */
   poly_challenge(&cp, c);
-  polyvec_matrix_expand(mat, rho);
 
   polyvecl_ntt(&z);
-  polyvec_matrix_pointwise_montgomery(&w1, mat, &z);
+  polyvec_matrix_pointwise_rho(&w1, rho, &z);
 
   poly_ntt(&cp);
   polyveck_shiftl(&t1);
