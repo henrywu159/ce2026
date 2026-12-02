@@ -13,15 +13,31 @@
 * Arguments:   - polyvecl mat[K]: output matrix
 *              - const uint8_t rho[]: byte array containing seed rho
 **************************************************/
+// S2：A 一次只產生一個 poly，乘完馬上加進 t[i]（note/howto/stack_steps.md S2）
 void polyvec_matrix_pointwise_rho(polyveck *t, const uint8_t rho[SEEDBYTES], const polyvecl *v) {
-  polyvecl row;                               // 5 KiB，只存一列
+  poly a;                                                    // 1 KiB，取代 S1 的 5 KiB row
   int i, j;
   for(i = 0; i < K; ++i) {
-    for(j = 0; j < L; ++j)
-      poly_uniform(&row.vec[j], rho, (i << 8) + j);
-    polyvecl_pointwise_acc_montgomery(&t->vec[i], &row, v);   // polyvec.S 照用
+    poly_uniform(&a, rho, (i << 8) + 0);
+    poly_pointwise_montgomery(&t->vec[i], &a, &v->vec[0]);   // j=0：直接寫進 t[i]
+    for(j = 1; j < L; ++j) {
+      poly_uniform(&a, rho, (i << 8) + j);                   // 蓋掉上一個 a
+      poly_pointwise_montgomery(&a, &a, &v->vec[j]);         // 原地：a = a∘v[j]（poly.S 先 ldm 再 stm，安全）
+      poly_add(&t->vec[i], &t->vec[i], &a);                  // t[i] += a；5 項 < 5q，後面的 reduce 照舊
+    }
   }
 }
+
+// S1：A 一次展開一列（5 KiB），再呼叫 acc asm（polyvec.S）
+// void polyvec_matrix_pointwise_rho(polyveck *t, const uint8_t rho[SEEDBYTES], const polyvecl *v) {
+//   polyvecl row;                               // 5 KiB，只存一列
+//   int i, j;
+//   for(i = 0; i < K; ++i) {
+//     for(j = 0; j < L; ++j)
+//       poly_uniform(&row.vec[j], rho, (i << 8) + j);
+//     polyvecl_pointwise_acc_montgomery(&t->vec[i], &row, v);   // polyvec.S 照用
+//   }
+// }
 
 // void polyvec_matrix_expand(polyvecl mat[K], const uint8_t rho[SEEDBYTES]) {
 //   unsigned int i, j;
