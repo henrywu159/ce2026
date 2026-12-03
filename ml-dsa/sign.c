@@ -120,8 +120,10 @@ int crypto_sign_signature_internal(uint8_t *sig,
   uint16_t nonce = 0;
   // polyvecl mat[K], s1, y, z;
   polyvecl y, z;
-  polyveck w1, w0, h;
-  poly cp;
+  polyveck w1, w0;
+  poly cp, tmp;
+  uint8_t *hint;
+  unsigned int j;
   keccak_state state;
 
   mu = seedbuf;
@@ -192,36 +194,74 @@ rej:
   /* Check that subtracting cs2 does not change high bits of w and low bits
    * do not reveal secret information */
   // polyveck_pointwise_poly_montgomery(&h, &cp, &s2);
-  for(i = 0; i < K; i++){
-    polyeta_unpack(&h.vec[i], sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES);
-    poly_ntt(&h.vec[i]);
-    poly_pointwise_montgomery(&h.vec[i], &cp, &h.vec[i]);
-  }
-  polyveck_invntt_tomont(&h);
-  polyveck_sub(&w0, &w0, &h);
-  polyveck_reduce(&w0);
-  if(polyveck_chknorm(&w0, GAMMA2 - BETA))
-    goto rej;
+  // for(i = 0; i < K; i++){
+  //   polyeta_unpack(&h.vec[i], sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES);
+  //   poly_ntt(&h.vec[i]);
+  //   poly_pointwise_montgomery(&h.vec[i], &cp, &h.vec[i]);
+  // }
+  // polyveck_invntt_tomont(&h);
+  // polyveck_sub(&w0, &w0, &h);
+  // polyveck_reduce(&w0);
+  // if(polyveck_chknorm(&w0, GAMMA2 - BETA))
+  //   goto rej;
 
   /* Compute hints for w1 */
   // polyveck_pointwise_poly_montgomery(&h, &cp, &t0);
-  for(i = 0; i < K; i++){
-    polyt0_unpack(&h.vec[i], sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + K*POLYETA_PACKEDBYTES + i*POLYT0_PACKEDBYTES);
-    poly_ntt(&h.vec[i]);
-    poly_pointwise_montgomery(&h.vec[i], &cp, &h.vec[i]);
+  // for(i = 0; i < K; i++){
+  //   polyt0_unpack(&h.vec[i], sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + K*POLYETA_PACKEDBYTES + i*POLYT0_PACKEDBYTES);
+  //   poly_ntt(&h.vec[i]);
+  //   poly_pointwise_montgomery(&h.vec[i], &cp, &h.vec[i]);
+  // }
+  // polyveck_invntt_tomont(&h);
+  // polyveck_reduce(&h);
+  // if(polyveck_chknorm(&h, GAMMA2))
+  //   goto rej;
+
+  // polyveck_add(&w0, &w0, &h);
+  // n = polyveck_make_hint(&h, &w0, &w1);
+  // if(n > OMEGA)
+  //   goto rej;
+
+  hint = sig + CTILDEBYTES + L*POLYZ_PACKEDBYTES;
+  for(j = 0; j < OMEGA + K; ++j)
+    hint[j] = 0;
+
+  n = 0;
+  for(i = 0; i < K; i++) {
+    /* tmp = c*s2[i]；w0[i] -= tmp */
+    polyeta_unpack(&tmp, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES);
+    poly_ntt(&tmp);
+    poly_pointwise_montgomery(&tmp, &cp, &tmp);
+    poly_invntt_tomont(&tmp);
+    poly_sub(&w0.vec[i], &w0.vec[i], &tmp);
+    poly_reduce(&w0.vec[i]);
+    if(poly_chknorm(&w0.vec[i], GAMMA2 - BETA))
+      goto rej;
+
+    /* tmp = c*t0[i] */
+    polyt0_unpack(&tmp, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + K*POLYETA_PACKEDBYTES + i*POLYT0_PACKEDBYTES);
+    poly_ntt(&tmp);
+    poly_pointwise_montgomery(&tmp, &cp, &tmp);
+    poly_invntt_tomont(&tmp);
+    poly_reduce(&tmp);
+    if(poly_chknorm(&tmp, GAMMA2))
+      goto rej;
+
+    /* hint：tmp 變成 0/1，1 的位置寫進 sig */
+    poly_add(&w0.vec[i], &w0.vec[i], &tmp);
+    if(n + poly_make_hint(&tmp, &w0.vec[i], &w1.vec[i]) > OMEGA)
+      goto rej;
+      
+    for(j = 0; j < N; ++j)
+      if(tmp.coeffs[j] != 0)
+        hint[n++] = j;
+    hint[OMEGA + i] = n;
   }
-  polyveck_invntt_tomont(&h);
-  polyveck_reduce(&h);
-  if(polyveck_chknorm(&h, GAMMA2))
-    goto rej;
 
-  polyveck_add(&w0, &w0, &h);
-  n = polyveck_make_hint(&h, &w0, &w1);
-  if(n > OMEGA)
-    goto rej;
-
-  /* Write signature */
-  pack_sig(sig, sig, &z, &h);
+  /* Write signature：c~ 已經在 sig[0..CTILDEBYTES)，h 也寫好了，只剩 z */
+  // pack_sig(sig, sig, &z, &h);
+  for(i = 0; i < L; i++)
+    polyz_pack(sig + CTILDEBYTES + i*POLYZ_PACKEDBYTES, &z.vec[i]);
   *siglen = CRYPTO_BYTES;
   return 0;
 }
