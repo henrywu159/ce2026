@@ -29,7 +29,7 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
   const uint8_t *rho, *rhoprime, *key;
   // polyvecl mat[K];
   polyvecl s1;
-  polyveck s2, t1, t0;
+  polyveck t1;
   unsigned int i;
 
 
@@ -44,7 +44,6 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
 
   /* Sample short vectors s1 and s2 */
   polyvecl_uniform_eta(&s1, rhoprime, 0);
-  polyveck_uniform_eta(&s2, rhoprime, L);
 
   for(i = 0; i < L; i++){
     polyeta_pack(sk + 2*SEEDBYTES + TRBYTES + i*POLYETA_PACKEDBYTES, &s1.vec[i]);
@@ -58,6 +57,12 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
 
   /* Add error vector s2 */
   // polyveck_add(&t1, &t1, &s2);
+
+  for(i = 0; i < K; i++){
+    poly_uniform_eta(&t0.vec[i], rhoprime, L + i);
+    polyeta_pack(sk + 2*SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES, &t0.vec[i]);
+    poly_add(&t1.vec[i], &t1.vec[i], &t0.vec[i]);
+  }
 
   /* Extract t1 and write public key */
   polyveck_caddq(&t1);
@@ -83,8 +88,6 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
 
   sk += L*POLYETA_PACKEDBYTES;
 
-  for(i = 0; i < K; ++i)
-    polyeta_pack(sk + i*POLYETA_PACKEDBYTES, &s2.vec[i]);
   sk += K*POLYETA_PACKEDBYTES;
 
   for(i = 0; i < K; ++i)
