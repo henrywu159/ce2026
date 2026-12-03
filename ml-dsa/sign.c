@@ -30,6 +30,7 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
   // polyvecl mat[K];
   polyvecl s1;
   polyveck t1;
+  poly tmp;
   unsigned int i;
 
 
@@ -59,17 +60,24 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
   // polyveck_add(&t1, &t1, &s2);
 
   for(i = 0; i < K; i++){
-    poly_uniform_eta(&t0.vec[i], rhoprime, L + i);
-    polyeta_pack(sk + 2*SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES, &t0.vec[i]);
-    poly_add(&t1.vec[i], &t1.vec[i], &t0.vec[i]);
+    poly_uniform_eta(&tmp, rhoprime, L + i);
+    polyeta_pack(sk + 2*SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES, &tmp);
+    poly_add(&t1.vec[i], &t1.vec[i], &tmp);
   }
 
   /* Extract t1 and write public key */
   polyveck_caddq(&t1);
-  polyveck_power2round(&t1, &t0, &t1);
-  pack_pk(pk, rho, &t1);
+  // polyveck_power2round(&t1, &t0, &t1);
+  // pack_pk(pk, rho, &t1);
+  for(i = 0; i < SEEDBYTES; ++i)
+    pk[i] = rho[i];
 
-  /* Compute H(rho, t1) and write secret key */
+  for(i = 0; i < K; ++i){
+    poly_power2round(&t1.vec[i], &tmp, &t1.vec[i]);
+    polyt1_pack(pk + SEEDBYTES + i*POLYT1_PACKEDBYTES, &t1.vec[i]);
+    polyt0_pack(sk + 2*SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + K*POLYETA_PACKEDBYTES + i*POLYT0_PACKEDBYTES, &tmp);
+  }
+
   shake256(tr, TRBYTES, pk, CRYPTO_PUBLICKEYBYTES);
   
 
@@ -84,14 +92,6 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
 
   for(i = 0; i < TRBYTES; ++i)
     sk[i] = tr[i];
-  sk += TRBYTES;
-
-  sk += L*POLYETA_PACKEDBYTES;
-
-  sk += K*POLYETA_PACKEDBYTES;
-
-  for(i = 0; i < K; ++i)
-    polyt0_pack(sk + i*POLYT0_PACKEDBYTES, &t0.vec[i]);
 
   return 0;
 }
