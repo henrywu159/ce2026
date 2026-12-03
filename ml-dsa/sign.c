@@ -435,7 +435,7 @@ int crypto_sign_verify_internal(const uint8_t *sig,
                                 size_t prelen,
                                 const uint8_t *pk)
 {
-  unsigned int i, j;
+  unsigned int i, j, k;
   uint8_t buf[K*POLYW1_PACKEDBYTES];
   uint8_t rho[SEEDBYTES];
   uint8_t mu[CRHBYTES];
@@ -444,7 +444,6 @@ int crypto_sign_verify_internal(const uint8_t *sig,
   poly cp, tmp, acc;
   // polyvecl mat[K], z;
   polyvecl z;
-  polyveck h;
   keccak_state state;
 
   if(siglen != CRYPTO_BYTES)
@@ -453,8 +452,36 @@ int crypto_sign_verify_internal(const uint8_t *sig,
   for(i = 0; i < SEEDBYTES; ++i)
     rho[i] = pk[i];
 
-  if(unpack_sig(c, &z, &h, sig))
-    return -1;
+  // if(unpack_sig(c, &z, &h, sig))
+  //   return -1;
+
+  for(i = 0; i < CTILDEBYTES; ++i)
+    c[i] = sig[i];
+  sig += CTILDEBYTES;
+
+  for(i = 0; i < L; ++i)
+    polyz_unpack(&z.vec[i], sig + i*POLYZ_PACKEDBYTES);
+  sig += L*POLYZ_PACKEDBYTES;
+
+  /* Decode h */
+  k = 0;
+  for(i = 0; i < K; ++i) {
+    if(sig[OMEGA + i] < k || sig[OMEGA + i] > OMEGA)
+      return -1;
+
+    for(j = k; j < sig[OMEGA + i]; ++j) {
+      /* Coefficients are ordered for strong unforgeability */
+      if(j > k && sig[j] <= sig[j-1]) return -1;
+    }
+
+    k = sig[OMEGA + i];
+  }
+
+  /* Extra indices are zero for strong unforgeability */
+  for(j = k; j < OMEGA; ++j)
+    if(sig[j])
+      return -1;
+
   if(polyvecl_chknorm(&z, GAMMA1 - BETA))
     return -1;
     
@@ -481,6 +508,7 @@ int crypto_sign_verify_internal(const uint8_t *sig,
 
   // polyveck_sub(&w1, &w1, &t1);
 
+  k = 0;
   for(i = 0; i < K; i++) {
     // polyvec_matrix_pointwise_rho(&w1, rho, &z)
     poly a;
@@ -503,7 +531,16 @@ int crypto_sign_verify_internal(const uint8_t *sig,
 
     /* Reconstruct w1 */
     poly_caddq(&acc);
-    poly_use_hint(&acc, &acc, &h.vec[i]);
+
+    for(j = 0; j < N; ++j)
+      tmp.coeffs[j] = 0;
+
+    for(j = k; j < sig[OMEGA + i]; ++j) {
+      tmp.coeffs[sig[j]] = 1;
+    }
+    k = sig[OMEGA + i];
+
+    poly_use_hint(&acc, &acc, &tmp);
     polyw1_pack(buf + i*POLYW1_PACKEDBYTES, &acc);
   }
 
