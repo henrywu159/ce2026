@@ -121,7 +121,7 @@ int crypto_sign_signature_internal(uint8_t *sig,
   // polyvecl mat[K], s1, y, z;
   polyvecl y, z;
   polyveck w1, w0;
-  poly cp, tmp;
+  poly cp;
   uint8_t *hint;
   unsigned int j;
   keccak_state state;
@@ -228,32 +228,32 @@ rej:
 
   n = 0;
   for(i = 0; i < K; i++) {
-    /* tmp = c*s2[i]；w0[i] -= tmp */
-    polyeta_unpack(&tmp, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES);
-    poly_ntt(&tmp);
-    poly_pointwise_montgomery(&tmp, &cp, &tmp);
-    poly_invntt_tomont(&tmp);
-    poly_sub(&w0.vec[i], &w0.vec[i], &tmp);
+    /* y.vec[0] = c*s2[i]；w0[i] -= y.vec[0] */
+    polyeta_unpack(&y.vec[0], sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES);
+    poly_ntt(&y.vec[0]);
+    poly_pointwise_montgomery(&y.vec[0], &cp, &y.vec[0]);
+    poly_invntt_tomont(&y.vec[0]);
+    poly_sub(&w0.vec[i], &w0.vec[i], &y.vec[0]);
     poly_reduce(&w0.vec[i]);
     if(poly_chknorm(&w0.vec[i], GAMMA2 - BETA))
       goto rej;
 
-    /* tmp = c*t0[i] */
-    polyt0_unpack(&tmp, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + K*POLYETA_PACKEDBYTES + i*POLYT0_PACKEDBYTES);
-    poly_ntt(&tmp);
-    poly_pointwise_montgomery(&tmp, &cp, &tmp);
-    poly_invntt_tomont(&tmp);
-    poly_reduce(&tmp);
-    if(poly_chknorm(&tmp, GAMMA2))
+    /* y.vec[0] = c*t0[i] */
+    polyt0_unpack(&y.vec[0], sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + K*POLYETA_PACKEDBYTES + i*POLYT0_PACKEDBYTES);
+    poly_ntt(&y.vec[0]);
+    poly_pointwise_montgomery(&y.vec[0], &cp, &y.vec[0]);
+    poly_invntt_tomont(&y.vec[0]);
+    poly_reduce(&y.vec[0]);
+    if(poly_chknorm(&y.vec[0], GAMMA2))
       goto rej;
 
-    /* hint：tmp 變成 0/1，1 的位置寫進 sig */
-    poly_add(&w0.vec[i], &w0.vec[i], &tmp);
-    if(n + poly_make_hint(&tmp, &w0.vec[i], &w1.vec[i]) > OMEGA)
+    /* hint：y.vec[0] 變成 0/1，1 的位置寫進 sig */
+    poly_add(&w0.vec[i], &w0.vec[i], &y.vec[0]);
+    if(n + poly_make_hint(&y.vec[0], &w0.vec[i], &w1.vec[i]) > OMEGA)
       goto rej;
-      
+
     for(j = 0; j < N; ++j)
-      if(tmp.coeffs[j] != 0)
+      if(y.vec[0].coeffs[j] != 0)
         hint[n++] = j;
     hint[OMEGA + i] = n;
   }
