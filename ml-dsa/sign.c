@@ -435,16 +435,16 @@ int crypto_sign_verify_internal(const uint8_t *sig,
                                 size_t prelen,
                                 const uint8_t *pk)
 {
-  unsigned int i;
+  unsigned int i, j;
   uint8_t buf[K*POLYW1_PACKEDBYTES];
   uint8_t rho[SEEDBYTES];
   uint8_t mu[CRHBYTES];
   uint8_t c[CTILDEBYTES];
   uint8_t c2[CTILDEBYTES];
-  poly cp, tmp;
+  poly cp, tmp, acc;
   // polyvecl mat[K], z;
   polyvecl z;
-  polyveck w1, h;
+  polyveck h;
   keccak_state state;
 
   if(siglen != CRYPTO_BYTES)
@@ -472,7 +472,7 @@ int crypto_sign_verify_internal(const uint8_t *sig,
   poly_challenge(&cp, c);
 
   polyvecl_ntt(&z);
-  polyvec_matrix_pointwise_rho(&w1, rho, &z);
+  // polyvec_matrix_pointwise_rho(&w1, rho, &z);
 
   poly_ntt(&cp);
   // polyveck_shiftl(&t1);
@@ -482,20 +482,38 @@ int crypto_sign_verify_internal(const uint8_t *sig,
   // polyveck_sub(&w1, &w1, &t1);
 
   for(i = 0; i < K; i++) {
+    // polyvec_matrix_pointwise_rho(&w1, rho, &z)
+    poly a;
+    poly_uniform(&a, rho, (i << 8) + 0);
+    poly_pointwise_montgomery(&acc, &a, &z.vec[0]);   // j=0：直接寫進 t[i]
+    for(j = 1; j < L; ++j) {
+      poly_uniform(&a, rho, (i << 8) + j);                   // 蓋掉上一個 a
+      poly_pointwise_montgomery(&a, &a, &z.vec[j]);         // 原地：a = a∘v[j]（poly.S 先 ldm 再 stm，安全）
+      poly_add(&acc, &acc, &a);                  // t[i] += a；5 項 < 5q，後面的 reduce 照舊
+    }
+
     polyt1_unpack(&tmp, pk + SEEDBYTES + i*POLYT1_PACKEDBYTES);
     poly_shiftl(&tmp);  
     poly_ntt(&tmp);  
     poly_pointwise_montgomery(&tmp, &cp, &tmp);
-    poly_sub(&w1.vec[i], &w1.vec[i], &tmp);
+    poly_sub(&acc, &acc, &tmp);
+
+    poly_reduce(&acc);
+    poly_invntt_tomont(&acc);
+
+    /* Reconstruct w1 */
+    poly_caddq(&acc);
+    poly_use_hint(&acc, &acc, &h.vec[i]);
+    polyw1_pack(buf + i*POLYW1_PACKEDBYTES, &acc);
   }
 
-  polyveck_reduce(&w1);
-  polyveck_invntt_tomont(&w1);
+  // polyveck_reduce(&w1);
+  // polyveck_invntt_tomont(&w1);
 
-  /* Reconstruct w1 */
-  polyveck_caddq(&w1);
-  polyveck_use_hint(&w1, &w1, &h);
-  polyveck_pack_w1(buf, &w1);
+  // /* Reconstruct w1 */
+  // polyveck_caddq(&w1);
+  // polyveck_use_hint(&w1, &w1, &h);
+  // polyveck_pack_w1(buf, &w1);
 
   /* Call random oracle and verify challenge */
   shake256_init(&state);
