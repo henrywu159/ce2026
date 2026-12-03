@@ -441,20 +441,23 @@ int crypto_sign_verify_internal(const uint8_t *sig,
   uint8_t mu[CRHBYTES];
   uint8_t c[CTILDEBYTES];
   uint8_t c2[CTILDEBYTES];
-  poly cp;
+  poly cp, tmp;
   // polyvecl mat[K], z;
   polyvecl z;
-  polyveck t1, w1, h;
+  polyveck w1, h;
   keccak_state state;
 
   if(siglen != CRYPTO_BYTES)
     return -1;
 
-  unpack_pk(rho, &t1, pk);
+  for(i = 0; i < SEEDBYTES; ++i)
+    rho[i] = pk[i];
+
   if(unpack_sig(c, &z, &h, sig))
     return -1;
   if(polyvecl_chknorm(&z, GAMMA1 - BETA))
     return -1;
+    
 
   /* Compute CRH(H(rho, t1), pre, msg) */
   shake256(mu, TRBYTES, pk, CRYPTO_PUBLICKEYBYTES);
@@ -472,11 +475,20 @@ int crypto_sign_verify_internal(const uint8_t *sig,
   polyvec_matrix_pointwise_rho(&w1, rho, &z);
 
   poly_ntt(&cp);
-  polyveck_shiftl(&t1);
-  polyveck_ntt(&t1);
-  polyveck_pointwise_poly_montgomery(&t1, &cp, &t1);
+  // polyveck_shiftl(&t1);
+  // polyveck_ntt(&t1);
+  // polyveck_pointwise_poly_montgomery(&t1, &cp, &t1);
 
-  polyveck_sub(&w1, &w1, &t1);
+  // polyveck_sub(&w1, &w1, &t1);
+
+  for(i = 0; i < K; i++) {
+    polyt1_unpack(&tmp, pk + SEEDBYTES + i*POLYT1_PACKEDBYTES);
+    poly_shiftl(&tmp);  
+    poly_ntt(&tmp);  
+    poly_pointwise_montgomery(&tmp, &cp, &tmp);
+    poly_sub(&w1.vec[i], &w1.vec[i], &tmp);
+  }
+
   polyveck_reduce(&w1);
   polyveck_invntt_tomont(&w1);
 
