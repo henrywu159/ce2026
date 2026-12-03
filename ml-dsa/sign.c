@@ -120,7 +120,7 @@ int crypto_sign_signature_internal(uint8_t *sig,
   uint16_t nonce = 0;
   // polyvecl mat[K], s1, y, z;
   polyvecl y;
-  polyveck w1, w0;
+  polyveck w;
   poly cp, tmp;
   uint8_t *hint;
   unsigned int j;
@@ -171,21 +171,23 @@ rej:
       poly a;
       poly_uniform(&a, rho, (j << 8) + i);
       if (i == 0){
-        poly_pointwise_montgomery(&w1.vec[j], &a, &tmp);
+        poly_pointwise_montgomery(&w.vec[j], &a, &tmp);
       }else{ 
         poly_pointwise_montgomery(&a, &a, &tmp);  
-        poly_add(&w1.vec[j], &w1.vec[j], &a); 
+        poly_add(&w.vec[j], &w.vec[j], &a); 
       }   // 同 S2
     }
   }
   nonce ++;
-  polyveck_reduce(&w1);
-  polyveck_invntt_tomont(&w1);
+  polyveck_reduce(&w);
+  polyveck_invntt_tomont(&w);
 
   /* Decompose w and call the random oracle */
-  polyveck_caddq(&w1);
-  polyveck_decompose(&w1, &w0, &w1);
-  polyveck_pack_w1(sig, &w1);
+  polyveck_caddq(&w);
+  for(i = 0; i < K; i++) {
+    poly_decompose(&tmp, &cp, &w.vec[i]);
+    polyw1_pack(sig + i*POLYW1_PACKEDBYTES, &tmp);
+  }
 
   shake256_init(&state);
   shake256_absorb(&state, mu, CRHBYTES);
@@ -257,16 +259,18 @@ rej:
   for(j = 0; j < OMEGA + K; ++j)
     hint[j] = 0;
 
+  poly *w1i = &y.vec[0];
   n = 0;
   for(i = 0; i < K; i++) {
     /* tmp = c*s2[i]；w0[i] -= tmp */
+    poly_decompose(w1i, &w.vec[i], &w.vec[i]);
     polyeta_unpack(&tmp, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES);
     poly_ntt(&tmp);
     poly_pointwise_montgomery(&tmp, &cp, &tmp);
     poly_invntt_tomont(&tmp);
-    poly_sub(&w0.vec[i], &w0.vec[i], &tmp);
-    poly_reduce(&w0.vec[i]);
-    if(poly_chknorm(&w0.vec[i], GAMMA2 - BETA))
+    poly_sub(&w.vec[i], &w.vec[i], &tmp);
+    poly_reduce(&w.vec[i]);
+    if(poly_chknorm(&w.vec[i], GAMMA2 - BETA))
       goto rej;
 
     /* tmp = c*t0[i] */
@@ -279,8 +283,8 @@ rej:
       goto rej;
 
     /* hint：tmp 變成 0/1，1 的位置寫進 sig */
-    poly_add(&w0.vec[i], &w0.vec[i], &tmp);
-    if(n + poly_make_hint(&tmp, &w0.vec[i], &w1.vec[i]) > OMEGA)
+    poly_add(&w.vec[i], &w.vec[i], &tmp);
+    if(n + poly_make_hint(&tmp, &w.vec[i], w1i) > OMEGA)
       goto rej;
       
     for(j = 0; j < N; ++j)
