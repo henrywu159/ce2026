@@ -511,13 +511,13 @@ int crypto_sign_verify_internal(const uint8_t *sig,
   k = 0;
   for(i = 0; i < K; i++) {
     // polyvec_matrix_pointwise_rho(&w1, rho, &z)
-    poly a;
-    poly_uniform(&a, rho, (i << 8) + 0);
-    poly_pointwise_montgomery(&acc, &a, &z.vec[0]);   // j=0：直接寫進 t[i]
+    // poly a;                                        // a 借 tmp：tmp 要到 j 迴圈結束後才用
+    poly_uniform(&tmp, rho, (i << 8) + 0);
+    poly_pointwise_montgomery(&acc, &tmp, &z.vec[0]);   // j=0：直接寫進 acc
     for(j = 1; j < L; ++j) {
-      poly_uniform(&a, rho, (i << 8) + j);                   // 蓋掉上一個 a
-      poly_pointwise_montgomery(&a, &a, &z.vec[j]);         // 原地：a = a∘v[j]（poly.S 先 ldm 再 stm，安全）
-      poly_add(&acc, &acc, &a);                  // t[i] += a；5 項 < 5q，後面的 reduce 照舊
+      poly_uniform(&tmp, rho, (i << 8) + j);                   // 蓋掉上一個 a
+      poly_pointwise_montgomery(&tmp, &tmp, &z.vec[j]);       // 原地：a = a∘z[j]（poly.S 先 ldm 再 stm，安全）
+      poly_add(&acc, &acc, &tmp);                  // acc += a；5 項 < 5q，後面的 reduce 照舊
     }
 
     polyt1_unpack(&tmp, pk + SEEDBYTES + i*POLYT1_PACKEDBYTES);
