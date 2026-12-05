@@ -27,12 +27,9 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
   uint8_t seedbuf[2*SEEDBYTES + CRHBYTES];
   uint8_t tr[TRBYTES];
   const uint8_t *rho, *rhoprime, *key;
-  // polyvecl mat[K];
   polyvecl s1;
-  polyveck t1;
-  poly tmp;
-  unsigned int i;
-
+  poly tmp2, tmp;
+  unsigned int i, j;
 
   /* Use provided seed instead of random bytes */
   memcpy(seedbuf, seed, SEEDBYTES);
@@ -50,38 +47,38 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
     polyeta_pack(sk + 2*SEEDBYTES + TRBYTES + i*POLYETA_PACKEDBYTES, &s1.vec[i]);
   }
 
-  /* Matrix-vector multiplication */
-  polyvecl_ntt(&s1);
-  polyvec_matrix_pointwise_rho(&t1, rho, &s1);
-  polyveck_reduce(&t1);
-  polyveck_invntt_tomont(&t1);
-
-  /* Add error vector s2 */
-  // polyveck_add(&t1, &t1, &s2);
-
-  for(i = 0; i < K; i++){
-    poly_uniform_eta(&tmp, rhoprime, L + i);
-    polyeta_pack(sk + 2*SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES, &tmp);
-    poly_add(&t1.vec[i], &t1.vec[i], &tmp);
-  }
-
-  /* Extract t1 and write public key */
-  polyveck_caddq(&t1);
-  // polyveck_power2round(&t1, &t0, &t1);
-  // pack_pk(pk, rho, &t1);
   for(i = 0; i < SEEDBYTES; ++i)
     pk[i] = rho[i];
 
-  for(i = 0; i < K; ++i){
-    poly_power2round(&t1.vec[i], &tmp, &t1.vec[i]);
-    polyt1_pack(pk + SEEDBYTES + i*POLYT1_PACKEDBYTES, &t1.vec[i]);
+  polyvecl_ntt(&s1);
+
+  for(i = 0; i < K; i++){
+    /* Matrix-vector multiplication */
+    poly_uniform(&tmp, rho, (i << 8) + 0);
+    poly_pointwise_montgomery(&tmp2, &tmp, &s1.vec[0]);   // j=0：直接寫進 t[i]
+    for(j = 1; j < L; ++j) {
+      poly_uniform(&tmp, rho, (i << 8) + j);                   // 蓋掉上一個 a
+      poly_pointwise_montgomery(&tmp, &tmp, &s1.vec[j]);         // 原地：a = a∘v[j]（poly.S 先 ldm 再 stm，安全）
+      poly_add(&tmp2, &tmp2, &tmp);                  // t[i] += a；5 項 < 5q，後面的 reduce 照舊
+    }
+    poly_reduce(&tmp2);
+    poly_invntt_tomont(&tmp2);
+
+    /* Add error vector s2 */
+    poly_uniform_eta(&tmp, rhoprime, L + i);
+    polyeta_pack(sk + 2*SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES, &tmp);
+    poly_add(&tmp2, &tmp2, &tmp);
+
+    /* Extract t1 and write public key */
+    poly_caddq(&tmp2);
+
+    poly_power2round(&tmp2, &tmp, &tmp2);
+    polyt1_pack(pk + SEEDBYTES + i*POLYT1_PACKEDBYTES, &tmp2);
     polyt0_pack(sk + 2*SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + K*POLYETA_PACKEDBYTES + i*POLYT0_PACKEDBYTES, &tmp);
   }
 
   shake256(tr, TRBYTES, pk, CRYPTO_PUBLICKEYBYTES);
   
-
-
   for(i = 0; i < SEEDBYTES; ++i)
     sk[i] = rho[i];
   sk += SEEDBYTES;
@@ -148,7 +145,6 @@ int crypto_sign_signature_internal(uint8_t *sig,
   const uint8_t *rho, *tr, *key;
   uint8_t *mu, *rhoprime;
   uint16_t nonce = 0;
-  // polyvecl mat[K], s1, y, z;
   polyvecl y;
   polyveck w;
   poly cp, tmp;
@@ -179,20 +175,9 @@ int crypto_sign_signature_internal(uint8_t *sig,
   shake256_finalize(&state);
   shake256_squeeze(rhoprime, CRHBYTES, &state);
 
-  /* Expand matrix and transform vectors */
-  // polyvecl_ntt(&s1);
-  // polyveck_ntt(&s2);
-  // polyveck_ntt(&t0);
-
 rej:
   /* Sample intermediate vector y */
-  // polyvecl_uniform_gamma1(&y, rhoprime, nonce++);
-
   /* Matrix-vector multiplication */
-  // z = y;
-  // polyvecl_ntt(&z);
-  // polyvec_matrix_pointwise_rho(&w1, rho, &z);
-
   for(i = 0; i < L; i++) {
     poly_uniform_gamma1(&y.vec[i], rhoprime, L*nonce + i);
     tmp = y.vec[i];
@@ -228,18 +213,6 @@ rej:
   poly_ntt(&cp);
 
   /* Compute z, reject if it reveals secret */
-  // polyvecl_pointwise_poly_montgomery(&z, &cp, &s1);
-  // for(i = 0; i < L; i++){
-  //   polyeta_unpack(&z.vec[i], sk + 2 * SEEDBYTES + TRBYTES + i*POLYETA_PACKEDBYTES);
-  //   poly_ntt(&z.vec[i]);
-  //   poly_pointwise_montgomery(&z.vec[i], &cp, &z.vec[i]);
-  // }
-  // polyvecl_invntt_tomont(&z);
-  // polyvecl_add(&z, &z, &y);
-  // polyvecl_reduce(&z);
-  // if(polyvecl_chknorm(&z, GAMMA1 - BETA))
-  //   goto rej;
-
   for(i = 0; i < L; i++) {
     polyeta_unpack(&tmp, sk + 2 * SEEDBYTES + TRBYTES + i*POLYETA_PACKEDBYTES);
     poly_ntt(&tmp);
@@ -256,35 +229,7 @@ rej:
 
   /* Check that subtracting cs2 does not change high bits of w and low bits
    * do not reveal secret information */
-  // polyveck_pointwise_poly_montgomery(&h, &cp, &s2);
-  // for(i = 0; i < K; i++){
-  //   polyeta_unpack(&h.vec[i], sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES);
-  //   poly_ntt(&h.vec[i]);
-  //   poly_pointwise_montgomery(&h.vec[i], &cp, &h.vec[i]);
-  // }
-  // polyveck_invntt_tomont(&h);
-  // polyveck_sub(&w0, &w0, &h);
-  // polyveck_reduce(&w0);
-  // if(polyveck_chknorm(&w0, GAMMA2 - BETA))
-  //   goto rej;
-
   /* Compute hints for w1 */
-  // polyveck_pointwise_poly_montgomery(&h, &cp, &t0);
-  // for(i = 0; i < K; i++){
-  //   polyt0_unpack(&h.vec[i], sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + K*POLYETA_PACKEDBYTES + i*POLYT0_PACKEDBYTES);
-  //   poly_ntt(&h.vec[i]);
-  //   poly_pointwise_montgomery(&h.vec[i], &cp, &h.vec[i]);
-  // }
-  // polyveck_invntt_tomont(&h);
-  // polyveck_reduce(&h);
-  // if(polyveck_chknorm(&h, GAMMA2))
-  //   goto rej;
-
-  // polyveck_add(&w0, &w0, &h);
-  // n = polyveck_make_hint(&h, &w0, &w1);
-  // if(n > OMEGA)
-  //   goto rej;
-
   hint = sig + CTILDEBYTES + L*POLYZ_PACKEDBYTES;
   for(j = 0; j < OMEGA + K; ++j)
     hint[j] = 0;
@@ -324,7 +269,6 @@ rej:
   }
 
   /* Write signature：c~ 已經在 sig[0..CTILDEBYTES)，h 也寫好了，只剩 z */
-  // pack_sig(sig, sig, &z, &h);
   *siglen = CRYPTO_BYTES;
   return 0;
 }
@@ -442,7 +386,6 @@ int crypto_sign_verify_internal(const uint8_t *sig,
   uint8_t c[CTILDEBYTES];
   uint8_t c2[CTILDEBYTES];
   poly cp, tmp, acc;
-  // polyvecl mat[K], z;
   polyvecl z;
   keccak_state state;
 
@@ -451,9 +394,6 @@ int crypto_sign_verify_internal(const uint8_t *sig,
 
   for(i = 0; i < SEEDBYTES; ++i)
     rho[i] = pk[i];
-
-  // if(unpack_sig(c, &z, &h, sig))
-  //   return -1;
 
   for(i = 0; i < CTILDEBYTES; ++i)
     c[i] = sig[i];
@@ -485,7 +425,6 @@ int crypto_sign_verify_internal(const uint8_t *sig,
   if(polyvecl_chknorm(&z, GAMMA1 - BETA))
     return -1;
     
-
   /* Compute CRH(H(rho, t1), pre, msg) */
   shake256(mu, TRBYTES, pk, CRYPTO_PUBLICKEYBYTES);
   shake256_init(&state);
@@ -499,19 +438,11 @@ int crypto_sign_verify_internal(const uint8_t *sig,
   poly_challenge(&cp, c);
 
   polyvecl_ntt(&z);
-  // polyvec_matrix_pointwise_rho(&w1, rho, &z);
 
   poly_ntt(&cp);
-  // polyveck_shiftl(&t1);
-  // polyveck_ntt(&t1);
-  // polyveck_pointwise_poly_montgomery(&t1, &cp, &t1);
-
-  // polyveck_sub(&w1, &w1, &t1);
 
   k = 0;
   for(i = 0; i < K; i++) {
-    // polyvec_matrix_pointwise_rho(&w1, rho, &z)
-    // poly a;                                        // a 借 tmp：tmp 要到 j 迴圈結束後才用
     poly_uniform(&tmp, rho, (i << 8) + 0);
     poly_pointwise_montgomery(&acc, &tmp, &z.vec[0]);   // j=0：直接寫進 acc
     for(j = 1; j < L; ++j) {
@@ -543,14 +474,6 @@ int crypto_sign_verify_internal(const uint8_t *sig,
     poly_use_hint(&acc, &acc, &tmp);
     polyw1_pack(buf + i*POLYW1_PACKEDBYTES, &acc);
   }
-
-  // polyveck_reduce(&w1);
-  // polyveck_invntt_tomont(&w1);
-
-  // /* Reconstruct w1 */
-  // polyveck_caddq(&w1);
-  // polyveck_use_hint(&w1, &w1, &h);
-  // polyveck_pack_w1(buf, &w1);
 
   /* Call random oracle and verify challenge */
   shake256_init(&state);
