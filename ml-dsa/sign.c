@@ -27,9 +27,8 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
   uint8_t seedbuf[2*SEEDBYTES + CRHBYTES];
   uint8_t tr[TRBYTES];
   const uint8_t *rho, *rhoprime, *key;
-  polyvecl s1;
-  poly tmp2, tmp;
-  unsigned int i, j;
+  poly tmp2, tmp, tmp3;
+  unsigned int i, j, nonce = 0;
 
   /* Use provided seed instead of random bytes */
   memcpy(seedbuf, seed, SEEDBYTES);
@@ -41,24 +40,27 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
   key = rhoprime + CRHBYTES;
 
   /* Sample short vectors s1 and s2 */
-  polyvecl_uniform_eta(&s1, rhoprime, 0);
-
   for(i = 0; i < L; i++){
-    polyeta_pack(sk + 2*SEEDBYTES + TRBYTES + i*POLYETA_PACKEDBYTES, &s1.vec[i]);
+    poly_uniform_eta(&tmp, rhoprime, nonce++);
+    polyeta_pack(sk + 2*SEEDBYTES + TRBYTES + i*POLYETA_PACKEDBYTES, &tmp);
   }
 
   for(i = 0; i < SEEDBYTES; ++i)
     pk[i] = rho[i];
 
-  polyvecl_ntt(&s1);
-
   for(i = 0; i < K; i++){
     /* Matrix-vector multiplication */
+    nonce = 0;
+    poly_uniform_eta(&tmp3, rhoprime, nonce++);
+    poly_ntt(&tmp3);
     poly_uniform(&tmp, rho, (i << 8) + 0);
-    poly_pointwise_montgomery(&tmp2, &tmp, &s1.vec[0]);   // j=0：直接寫進 t[i]
+    poly_pointwise_montgomery(&tmp2, &tmp, &tmp3);   // j=0：直接寫進 t[i]
     for(j = 1; j < L; ++j) {
       poly_uniform(&tmp, rho, (i << 8) + j);                   // 蓋掉上一個 a
-      poly_pointwise_montgomery(&tmp, &tmp, &s1.vec[j]);         // 原地：a = a∘v[j]（poly.S 先 ldm 再 stm，安全）
+
+      poly_uniform_eta(&tmp3, rhoprime, nonce++);
+      poly_ntt(&tmp3);
+      poly_pointwise_montgomery(&tmp, &tmp, &tmp3);         // 原地：a = a∘v[j]（poly.S 先 ldm 再 stm，安全）
       poly_add(&tmp2, &tmp2, &tmp);                  // t[i] += a；5 項 < 5q，後面的 reduce 照舊
     }
     poly_reduce(&tmp2);
