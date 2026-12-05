@@ -146,8 +146,7 @@ int crypto_sign_signature_internal(uint8_t *sig,
   const uint8_t *rho, *tr, *key;
   uint8_t *mu, *rhoprime;
   uint16_t nonce = -1;   // 0xFFFF，rej 一進來 ++ 就變成 0
-  polyveck w;
-  poly cp, tmp, tmp2;
+  poly cp, tmp, tmp2, wi;   // wi：w 的一列（第一階段、hint 迴圈都一列一列重算）
   uint8_t *hint;
   unsigned int j;
   keccak_state state;
@@ -176,31 +175,26 @@ int crypto_sign_signature_internal(uint8_t *sig,
   shake256_squeeze(rhoprime, CRHBYTES, &state);
 
 rej:
-  /* Sample intermediate vector y */
-  /* Matrix-vector multiplication */
+  /* w = A·y 一列一列算：每列重新產生 y[0..L-1]，算完就 decompose、w1 pack 進 sig */
   nonce ++;
-  for(i = 0; i < L; i++) {
-    poly_uniform_gamma1(&tmp, rhoprime, L*nonce + i);
-    poly_ntt(&tmp);
-    for(j = 0; j < K; j++) {
+  for(j = 0; j < K; j++) {
+    for(i = 0; i < L; i++) {
+      poly_uniform_gamma1(&tmp, rhoprime, L*nonce + i);
+      poly_ntt(&tmp);
       poly_uniform(&tmp2, rho, (j << 8) + i);
       if (i == 0){
-        poly_pointwise_montgomery(&w.vec[j], &tmp2, &tmp);
+        poly_pointwise_montgomery(&wi, &tmp2, &tmp);
       }else{ 
         poly_pointwise_montgomery(&tmp2, &tmp2, &tmp);  
-        poly_add(&w.vec[j], &w.vec[j], &tmp2); 
+        poly_add(&wi, &wi, &tmp2); 
       }   // 同 S2
     }
-  }
-  
-  polyveck_reduce(&w);
-  polyveck_invntt_tomont(&w);
 
-  /* Decompose w and call the random oracle */
-  polyveck_caddq(&w);
-  for(i = 0; i < K; i++) {
-    poly_decompose(&tmp, &cp, &w.vec[i]);
-    polyw1_pack(sig + i*POLYW1_PACKEDBYTES, &tmp);
+    poly_reduce(&wi);
+    poly_invntt_tomont(&wi);
+    poly_caddq(&wi);
+    poly_decompose(&tmp, &cp, &wi);
+    polyw1_pack(sig + j*POLYW1_PACKEDBYTES, &tmp);
   }
 
   shake256_init(&state);
@@ -235,20 +229,37 @@ rej:
     hint[j] = 0;
 
   n = 0;
-  for(i = 0; i < K; i++) {
-    /* tmp = c*s2[i]；w0[i] -= tmp */
-    poly_decompose(&tmp, &w.vec[i], &w.vec[i]);
-    polyeta_unpack(&tmp2, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES);
+  for(j = 0; j < K; j++) {
+    /* 重算 w 的第 j 列（同一個 nonce，跟第一階段逐 bit 相同）；cp 是 ĉ，只能借 tmp、tmp2 */
+    for(i = 0; i < L; i++) {
+      poly_uniform_gamma1(&tmp, rhoprime, L*nonce + i);
+      poly_ntt(&tmp);
+      poly_uniform(&tmp2, rho, (j << 8) + i);
+      if (i == 0){
+        poly_pointwise_montgomery(&wi, &tmp2, &tmp);
+      }else{ 
+        poly_pointwise_montgomery(&tmp2, &tmp2, &tmp);  
+        poly_add(&wi, &wi, &tmp2); 
+      }   // 同 S2
+    }
+
+    poly_reduce(&wi);
+    poly_invntt_tomont(&wi);
+    poly_caddq(&wi);
+
+    /* w1 放 tmp、w0 放 wi；tmp2 = c*s2[j]，w0 -= tmp2 */
+    poly_decompose(&tmp, &wi, &wi);
+    polyeta_unpack(&tmp2, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + j*POLYETA_PACKEDBYTES);
     poly_ntt(&tmp2);
     poly_pointwise_montgomery(&tmp2, &cp, &tmp2);
     poly_invntt_tomont(&tmp2);
-    poly_sub(&w.vec[i], &w.vec[i], &tmp2);
-    poly_reduce(&w.vec[i]);
-    if(poly_chknorm(&w.vec[i], GAMMA2 - BETA))
+    poly_sub(&wi, &wi, &tmp2);
+    poly_reduce(&wi);
+    if(poly_chknorm(&wi, GAMMA2 - BETA))
       goto rej;
 
-    /* tmp = c*t0[i] */
-    polyt0_unpack(&tmp2, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + K*POLYETA_PACKEDBYTES + i*POLYT0_PACKEDBYTES);
+    /* tmp2 = c*t0[j] */
+    polyt0_unpack(&tmp2, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + K*POLYETA_PACKEDBYTES + j*POLYT0_PACKEDBYTES);
     poly_ntt(&tmp2);
     poly_pointwise_montgomery(&tmp2, &cp, &tmp2);
     poly_invntt_tomont(&tmp2);
@@ -256,15 +267,15 @@ rej:
     if(poly_chknorm(&tmp2, GAMMA2))
       goto rej;
 
-    /* hint：tmp 變成 0/1，1 的位置寫進 sig */
-    poly_add(&w.vec[i], &w.vec[i], &tmp2);
-    if(n + poly_make_hint(&tmp2, &w.vec[i], &tmp) > OMEGA)
+    /* hint：tmp2 變成 0/1，1 的位置寫進 sig */
+    poly_add(&wi, &wi, &tmp2);
+    if(n + poly_make_hint(&tmp2, &wi, &tmp) > OMEGA)
       goto rej;
       
-    for(j = 0; j < N; ++j)
-      if(tmp2.coeffs[j] != 0)
-        hint[n++] = j;
-    hint[OMEGA + i] = n;
+    for(i = 0; i < N; ++i)
+      if(tmp2.coeffs[i] != 0)
+        hint[n++] = i;
+    hint[OMEGA + j] = n;
   }
 
   /* Write signature：c~ 已經在 sig[0..CTILDEBYTES)，h 也寫好了，只剩 z */
