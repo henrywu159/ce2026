@@ -144,10 +144,9 @@ int crypto_sign_signature_internal(uint8_t *sig,
   uint8_t seedbuf[2*CRHBYTES];
   const uint8_t *rho, *tr, *key;
   uint8_t *mu, *rhoprime;
-  uint16_t nonce = 0;
-  polyvecl y;
+  uint16_t nonce = -1;   // 0xFFFF，rej 一進來 ++ 就變成 0
   polyveck w;
-  poly cp, tmp;
+  poly cp, tmp, tmp2;
   uint8_t *hint;
   unsigned int j;
   keccak_state state;
@@ -178,22 +177,21 @@ int crypto_sign_signature_internal(uint8_t *sig,
 rej:
   /* Sample intermediate vector y */
   /* Matrix-vector multiplication */
+  nonce ++;
   for(i = 0; i < L; i++) {
-    poly_uniform_gamma1(&y.vec[i], rhoprime, L*nonce + i);
-    tmp = y.vec[i];
+    poly_uniform_gamma1(&tmp, rhoprime, L*nonce + i);
     poly_ntt(&tmp);
     for(j = 0; j < K; j++) {
-      poly a;
-      poly_uniform(&a, rho, (j << 8) + i);
+      poly_uniform(&tmp2, rho, (j << 8) + i);
       if (i == 0){
-        poly_pointwise_montgomery(&w.vec[j], &a, &tmp);
+        poly_pointwise_montgomery(&w.vec[j], &tmp2, &tmp);
       }else{ 
-        poly_pointwise_montgomery(&a, &a, &tmp);  
-        poly_add(&w.vec[j], &w.vec[j], &a); 
+        poly_pointwise_montgomery(&tmp2, &tmp2, &tmp);  
+        poly_add(&w.vec[j], &w.vec[j], &tmp2); 
       }   // 同 S2
     }
   }
-  nonce ++;
+  
   polyveck_reduce(&w);
   polyveck_invntt_tomont(&w);
 
@@ -214,17 +212,18 @@ rej:
 
   /* Compute z, reject if it reveals secret */
   for(i = 0; i < L; i++) {
-    polyeta_unpack(&tmp, sk + 2 * SEEDBYTES + TRBYTES + i*POLYETA_PACKEDBYTES);
-    poly_ntt(&tmp);
-    poly_pointwise_montgomery(&tmp, &cp, &tmp); 
+    polyeta_unpack(&tmp2, sk + 2 * SEEDBYTES + TRBYTES + i*POLYETA_PACKEDBYTES);
+    poly_ntt(&tmp2);
+    poly_pointwise_montgomery(&tmp2, &cp, &tmp2); 
 
-    poly_invntt_tomont(&tmp);
-    poly_add(&tmp, &y.vec[i], &tmp);
-    poly_reduce(&tmp);
+    poly_invntt_tomont(&tmp2);
+    poly_uniform_gamma1(&tmp, rhoprime, L*nonce + i);
+    poly_add(&tmp2, &tmp, &tmp2);
+    poly_reduce(&tmp2);
 
-    if(poly_chknorm(&tmp, GAMMA1 - BETA))
+    if(poly_chknorm(&tmp2, GAMMA1 - BETA))
       goto rej;
-    polyz_pack(sig + CTILDEBYTES + i*POLYZ_PACKEDBYTES, &tmp);
+    polyz_pack(sig + CTILDEBYTES + i*POLYZ_PACKEDBYTES, &tmp2);
   }
 
   /* Check that subtracting cs2 does not change high bits of w and low bits
@@ -234,36 +233,35 @@ rej:
   for(j = 0; j < OMEGA + K; ++j)
     hint[j] = 0;
 
-  poly *w1i = &y.vec[0];
   n = 0;
   for(i = 0; i < K; i++) {
     /* tmp = c*s2[i]；w0[i] -= tmp */
-    poly_decompose(w1i, &w.vec[i], &w.vec[i]);
-    polyeta_unpack(&tmp, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES);
-    poly_ntt(&tmp);
-    poly_pointwise_montgomery(&tmp, &cp, &tmp);
-    poly_invntt_tomont(&tmp);
-    poly_sub(&w.vec[i], &w.vec[i], &tmp);
+    poly_decompose(&tmp, &w.vec[i], &w.vec[i]);
+    polyeta_unpack(&tmp2, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES);
+    poly_ntt(&tmp2);
+    poly_pointwise_montgomery(&tmp2, &cp, &tmp2);
+    poly_invntt_tomont(&tmp2);
+    poly_sub(&w.vec[i], &w.vec[i], &tmp2);
     poly_reduce(&w.vec[i]);
     if(poly_chknorm(&w.vec[i], GAMMA2 - BETA))
       goto rej;
 
     /* tmp = c*t0[i] */
-    polyt0_unpack(&tmp, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + K*POLYETA_PACKEDBYTES + i*POLYT0_PACKEDBYTES);
-    poly_ntt(&tmp);
-    poly_pointwise_montgomery(&tmp, &cp, &tmp);
-    poly_invntt_tomont(&tmp);
-    poly_reduce(&tmp);
-    if(poly_chknorm(&tmp, GAMMA2))
+    polyt0_unpack(&tmp2, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + K*POLYETA_PACKEDBYTES + i*POLYT0_PACKEDBYTES);
+    poly_ntt(&tmp2);
+    poly_pointwise_montgomery(&tmp2, &cp, &tmp2);
+    poly_invntt_tomont(&tmp2);
+    poly_reduce(&tmp2);
+    if(poly_chknorm(&tmp2, GAMMA2))
       goto rej;
 
     /* hint：tmp 變成 0/1，1 的位置寫進 sig */
-    poly_add(&w.vec[i], &w.vec[i], &tmp);
-    if(n + poly_make_hint(&tmp, &w.vec[i], w1i) > OMEGA)
+    poly_add(&w.vec[i], &w.vec[i], &tmp2);
+    if(n + poly_make_hint(&tmp2, &w.vec[i], &tmp) > OMEGA)
       goto rej;
       
     for(j = 0; j < N; ++j)
-      if(tmp.coeffs[j] != 0)
+      if(tmp2.coeffs[j] != 0)
         hint[n++] = j;
     hint[OMEGA + i] = n;
   }
