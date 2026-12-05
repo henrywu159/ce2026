@@ -146,9 +146,9 @@ int crypto_sign_signature_internal(uint8_t *sig,
   const uint8_t *rho, *tr, *key;
   uint8_t *mu, *rhoprime;
   uint16_t nonce = -1;   // 0xFFFF，rej 一進來 ++ 就變成 0
-  poly cp, tmp, tmp2, wi;   // wi：w 的一列（第一階段、hint 迴圈都一列一列重算）
+  poly cp, tmp, tmp2, wi;   // wi：w 的一列（第一階段最後算第 0 列、留到 hint 迴圈用）
   uint8_t *hint;
-  unsigned int j;
+  unsigned int j, jj;
   keccak_state state;
 
   mu = seedbuf;
@@ -176,8 +176,10 @@ int crypto_sign_signature_internal(uint8_t *sig,
 
 rej:
   /* w = A·y 一列一列算：每列重新產生 y[0..L-1]，算完就 decompose、w1 pack 進 sig */
+  /* 順序是 1, 2, …, K-1, 0：最後算第 0 列，wi 留著給 hint 迴圈的 j = 0 用，不用重算 */
   nonce ++;
-  for(j = 0; j < K; j++) {
+  for(jj = 0; jj < K; jj++) {
+    j = (jj + 1) % K;
     for(i = 0; i < L; i++) {
       poly_uniform_gamma1(&tmp, rhoprime, L*nonce + i);
       poly_ntt(&tmp);
@@ -230,22 +232,25 @@ rej:
 
   n = 0;
   for(j = 0; j < K; j++) {
-    /* 重算 w 的第 j 列（同一個 nonce，跟第一階段逐 bit 相同）；cp 是 ĉ，只能借 tmp、tmp2 */
-    for(i = 0; i < L; i++) {
-      poly_uniform_gamma1(&tmp, rhoprime, L*nonce + i);
-      poly_ntt(&tmp);
-      poly_uniform(&tmp2, rho, (j << 8) + i);
-      if (i == 0){
-        poly_pointwise_montgomery(&wi, &tmp2, &tmp);
-      }else{ 
-        poly_pointwise_montgomery(&tmp2, &tmp2, &tmp);  
-        poly_add(&wi, &wi, &tmp2); 
-      }   // 同 S2
-    }
+    /* j = 0：wi 還是第一階段最後算的第 0 列，直接用。
+     * 其他列重算（同一個 nonce，跟第一階段逐 bit 相同）；cp 是 ĉ，只能借 tmp、tmp2 */
+    if(j != 0) {
+      for(i = 0; i < L; i++) {
+        poly_uniform_gamma1(&tmp, rhoprime, L*nonce + i);
+        poly_ntt(&tmp);
+        poly_uniform(&tmp2, rho, (j << 8) + i);
+        if (i == 0){
+          poly_pointwise_montgomery(&wi, &tmp2, &tmp);
+        }else{ 
+          poly_pointwise_montgomery(&tmp2, &tmp2, &tmp);  
+          poly_add(&wi, &wi, &tmp2); 
+        }   // 同 S2
+      }
 
-    poly_reduce(&wi);
-    poly_invntt_tomont(&wi);
-    poly_caddq(&wi);
+      poly_reduce(&wi);
+      poly_invntt_tomont(&wi);
+      poly_caddq(&wi);
+    }
 
     /* w1 放 tmp、w0 放 wi；tmp2 = c*s2[j]，w0 -= tmp2 */
     poly_decompose(&tmp, &wi, &wi);
