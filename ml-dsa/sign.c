@@ -378,7 +378,6 @@ int crypto_sign_verify_internal(const uint8_t *sig,
                                 const uint8_t *pk)
 {
   unsigned int i, j, k;
-  uint8_t buf[POLYW1_PACKEDBYTES];
   uint8_t rho[SEEDBYTES];
   uint8_t mu[CRHBYTES];
   uint8_t c[CTILDEBYTES];
@@ -476,12 +475,11 @@ int crypto_sign_verify_internal(const uint8_t *sig,
     k = sig[OMEGA + i];
 
     poly_use_hint(&acc, &acc, &tmp);
-    polyw1_pack(buf, &acc);
-    shake256_absorb(&state, buf, POLYW1_PACKEDBYTES);
+    polyw1_pack((uint8_t *)tmp.coeffs, &acc);   // hint 用完了，tmp 借來放 pack 好的 128 B
+    shake256_absorb(&state, (uint8_t *)tmp.coeffs, POLYW1_PACKEDBYTES);
   }
 
   /* Call random oracle and verify challenge */
-  
   shake256_finalize(&state);
   shake256_squeeze(c2, CTILDEBYTES, &state);
   for(i = 0; i < CTILDEBYTES; ++i)
