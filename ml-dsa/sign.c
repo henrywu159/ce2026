@@ -383,8 +383,7 @@ int crypto_sign_verify_internal(const uint8_t *sig,
   uint8_t mu[CRHBYTES];
   uint8_t c[CTILDEBYTES];
   uint8_t c2[CTILDEBYTES];
-  poly cp, tmp, acc;
-  polyvecl z;
+  poly cp, tmp, acc, tmp2;
   keccak_state state;
 
   if(siglen != CRYPTO_BYTES)
@@ -397,8 +396,6 @@ int crypto_sign_verify_internal(const uint8_t *sig,
     c[i] = sig[i];
   sig += CTILDEBYTES;
 
-  for(i = 0; i < L; ++i)
-    polyz_unpack(&z.vec[i], sig + i*POLYZ_PACKEDBYTES);
   sig += L*POLYZ_PACKEDBYTES;
 
   /* Decode h */
@@ -420,9 +417,13 @@ int crypto_sign_verify_internal(const uint8_t *sig,
     if(sig[j])
       return -1;
 
-  if(polyvecl_chknorm(&z, GAMMA1 - BETA))
-    return -1;
-    
+      
+      
+  for(i = 0; i < L; ++i){
+    polyz_unpack(&tmp2, sig + i*POLYZ_PACKEDBYTES - L*POLYZ_PACKEDBYTES);
+    if(poly_chknorm(&tmp2, GAMMA1 - BETA))
+      return -1;
+  }
   /* Compute CRH(H(rho, t1), pre, msg) */
   shake256(mu, TRBYTES, pk, CRYPTO_PUBLICKEYBYTES);
   shake256_init(&state);
@@ -435,17 +436,20 @@ int crypto_sign_verify_internal(const uint8_t *sig,
   /* Matrix-vector multiplication; compute Az - c2^dt1 */
   poly_challenge(&cp, c);
 
-  polyvecl_ntt(&z);
-
   poly_ntt(&cp);
 
   k = 0;
   for(i = 0; i < K; i++) {
     poly_uniform(&tmp, rho, (i << 8) + 0);
-    poly_pointwise_montgomery(&acc, &tmp, &z.vec[0]);   // j=0：直接寫進 acc
+    polyz_unpack(&tmp2, sig - L*POLYZ_PACKEDBYTES);
+    poly_ntt(&tmp2);
+
+    poly_pointwise_montgomery(&acc, &tmp, &tmp2);   // j=0：直接寫進 acc
     for(j = 1; j < L; ++j) {
-      poly_uniform(&tmp, rho, (i << 8) + j);                   // 蓋掉上一個 a
-      poly_pointwise_montgomery(&tmp, &tmp, &z.vec[j]);       // 原地：a = a∘z[j]（poly.S 先 ldm 再 stm，安全）
+      poly_uniform(&tmp, rho, (i << 8) + j);  
+      polyz_unpack(&tmp2, sig + j*POLYZ_PACKEDBYTES - L*POLYZ_PACKEDBYTES);
+      poly_ntt(&tmp2);                 // 蓋掉上一個 a
+      poly_pointwise_montgomery(&tmp, &tmp, &tmp2);       // 原地：a = a∘z[j]（poly.S 先 ldm 再 stm，安全）
       poly_add(&acc, &acc, &tmp);                  // acc += a；5 項 < 5q，後面的 reduce 照舊
     }
 
