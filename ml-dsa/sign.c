@@ -50,15 +50,14 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
 
   for(i = 0; i < K; i++){
     /* Matrix-vector multiplication */
-    nonce = 0;
-    poly_uniform_eta(&tmp3, rhoprime, nonce++);
+    polyeta_unpack(&tmp3, sk + 2*SEEDBYTES + TRBYTES + 0*POLYETA_PACKEDBYTES);
     poly_ntt(&tmp3);
     poly_uniform(&tmp, rho, (i << 8) + 0);
     poly_pointwise_montgomery(&tmp2, &tmp, &tmp3);   // j=0：直接寫進 t[i]
     for(j = 1; j < L; ++j) {
       poly_uniform(&tmp, rho, (i << 8) + j);                   // 蓋掉上一個 a
 
-      poly_uniform_eta(&tmp3, rhoprime, nonce++);
+      polyeta_unpack(&tmp3, sk + 2*SEEDBYTES + TRBYTES + j*POLYETA_PACKEDBYTES);
       poly_ntt(&tmp3);
       poly_pointwise_montgomery(&tmp, &tmp, &tmp3);         // 原地：a = a∘v[j]（poly.S 先 ldm 再 stm，安全）
       poly_add(&tmp2, &tmp2, &tmp);                  // t[i] += a；5 項 < 5q，後面的 reduce 照舊
