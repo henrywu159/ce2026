@@ -115,6 +115,29 @@ int crypto_sign_keypair(uint8_t *pk, uint8_t *sk) {
   return crypto_sign_keypair_internal(pk, sk, seed);
 }
 
+/* 2.8：把 h（每個係數 0 或 1）裡 1 的位置依序寫進 hint[n..]，回傳新的 n。
+ * 原本是 if(h[i]) hint[n++] = i：分支依 h，位址依 n，兩個都跟秘密有關（被拒的那輪不公開）。
+ * 這裡每個 i 都把 hint[0..OMEGA) 整個掃一遍，只在 k == n 而且 h[i] == 1 的位置用 mask 寫入，
+ * 迴圈次數和位址都跟秘密無關。呼叫前已經確定 n + (h 裡 1 的個數) ≤ OMEGA。 */
+static inline uint32_t ct_barrier(uint32_t x) { __asm__ volatile("" : "+r"(x)); return x; }   /* 見 rounding.c */
+
+static unsigned int __attribute__((noinline)) hint_write_ct(uint8_t *hint, unsigned int n, const poly *h)
+{
+  unsigned int i, k;
+  uint32_t b, d, m;
+
+  for(i = 0; i < N; ++i) {
+    b = (uint32_t)h->coeffs[i];
+    for(k = 0; k < OMEGA; ++k) {
+      d = k ^ n;
+      m = (uint32_t)((int32_t)ct_barrier(~(d | (0u - d))) >> 31) & (0u - b);   /* k == n 且 b == 1 時全 1 */
+      hint[k] ^= (hint[k] ^ (uint8_t)i) & (uint8_t)m;
+    }
+    n += b;
+  }
+  return n;
+}
+
 /*************************************************
 * Name:        crypto_sign_signature_internal
 *
@@ -277,9 +300,7 @@ rej:
     if(n + poly_make_hint(&tmp2, &wi, &tmp) > OMEGA)
       goto rej;
       
-    for(i = 0; i < N; ++i)
-      if(tmp2.coeffs[i] != 0)
-        hint[n++] = i;
+    n = hint_write_ct(hint, n, &tmp2);   // 2.8：無分支、位址不依秘密
     hint[OMEGA + j] = n;
   }
 
