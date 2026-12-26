@@ -38,6 +38,8 @@ void poly_use_hint(poly *b, const poly *a, const poly *h);
 
 #define poly_chknorm DILITHIUM_NAMESPACE(poly_chknorm)
 int poly_chknorm(const poly *a, int32_t B);
+#define poly_uniform_pointwise_acc DILITHIUM_NAMESPACE(poly_uniform_pointwise_acc)
+void poly_uniform_pointwise_acc(poly *acc, const uint8_t seed[SEEDBYTES], uint16_t nonce, const poly *b, int first);
 #define poly_uniform DILITHIUM_NAMESPACE(poly_uniform)
 void poly_uniform(poly *a,
                   const uint8_t seed[SEEDBYTES],

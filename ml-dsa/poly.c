@@ -367,6 +367,35 @@ void poly_uniform(poly *a,
   }
 }
 
+void poly_uniform_pointwise_acc(poly *acc, const uint8_t seed[SEEDBYTES], uint16_t nonce, const poly *b, int first){
+  unsigned int ctr = 0, pos;
+  uint32_t t;
+  int32_t v;
+  uint8_t buf[STREAM128_BLOCKBYTES];
+  stream128_state state;
+
+  stream128_init(&state, seed, nonce);
+  while(ctr < N) {
+    stream128_squeezeblocks(buf, 1, &state);
+    for(pos = 0; pos + 3 <= STREAM128_BLOCKBYTES && ctr < N; pos += 3) {
+      t  = buf[pos];
+      t |= (uint32_t)buf[pos+1] << 8;
+      t |= (uint32_t)buf[pos+2] << 16;
+      t &= 0x7FFFFF;
+      if(t < Q) {
+        v = montgomery_reduce((int64_t)t * b->coeffs[ctr]);
+        if(first == 1){
+          acc->coeffs[ctr] = v;
+        }else if(first == 0){
+          acc->coeffs[ctr] += v;
+        }else{
+          acc->coeffs[ctr] = v - acc->coeffs[ctr];
+        }
+        ctr++;
+      }
+    }
+  }
+}
 /*************************************************
 * Name:        rej_eta
 *

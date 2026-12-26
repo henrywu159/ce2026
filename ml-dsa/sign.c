@@ -27,7 +27,7 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
   uint8_t seedbuf[2*SEEDBYTES + CRHBYTES];
   uint8_t tr[TRBYTES];
   const uint8_t *rho, *rhoprime, *key;
-  poly tmp2, tmp, tmp3;
+  poly tmp2, tmp3;
   unsigned int i, j, nonce = 0;
 
   /* Use provided seed instead of random bytes */
@@ -41,8 +41,8 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
 
   /* Sample short vectors s1 and s2 */
   for(i = 0; i < L; i++){
-    poly_uniform_eta(&tmp, rhoprime, nonce++);
-    polyeta_pack(sk + 2*SEEDBYTES + TRBYTES + i*POLYETA_PACKEDBYTES, &tmp);
+    poly_uniform_eta(&tmp3, rhoprime, nonce++);
+    polyeta_pack(sk + 2*SEEDBYTES + TRBYTES + i*POLYETA_PACKEDBYTES, &tmp3);
   }
 
   for(i = 0; i < SEEDBYTES; ++i)
@@ -50,32 +50,25 @@ int crypto_sign_keypair_internal(uint8_t *pk, uint8_t *sk,
 
   for(i = 0; i < K; i++){
     /* Matrix-vector multiplication */
-    polyeta_unpack(&tmp3, sk + 2*SEEDBYTES + TRBYTES + 0*POLYETA_PACKEDBYTES);
-    poly_ntt(&tmp3);
-    poly_uniform(&tmp, rho, (i << 8) + 0);
-    poly_pointwise_montgomery(&tmp2, &tmp, &tmp3);   // j=0：直接寫進 t[i]
-    for(j = 1; j < L; ++j) {
-      poly_uniform(&tmp, rho, (i << 8) + j);                   // 蓋掉上一個 a
-
+    for(j = 0; j < L; ++j) {
       polyeta_unpack(&tmp3, sk + 2*SEEDBYTES + TRBYTES + j*POLYETA_PACKEDBYTES);
       poly_ntt(&tmp3);
-      poly_pointwise_montgomery(&tmp, &tmp, &tmp3);         // 原地：a = a∘v[j]（poly.S 先 ldm 再 stm，安全）
-      poly_add(&tmp2, &tmp2, &tmp);                  // t[i] += a；5 項 < 5q，後面的 reduce 照舊
+      poly_uniform_pointwise_acc(&tmp2, rho, (i << 8) + j, &tmp3, j == 0);
     }
     poly_reduce(&tmp2);
     poly_invntt_tomont(&tmp2);
 
     /* Add error vector s2 */
-    poly_uniform_eta(&tmp, rhoprime, L + i);
-    polyeta_pack(sk + 2*SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES, &tmp);
-    poly_add(&tmp2, &tmp2, &tmp);
+    poly_uniform_eta(&tmp3, rhoprime, L + i);
+    polyeta_pack(sk + 2*SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + i*POLYETA_PACKEDBYTES, &tmp3);
+    poly_add(&tmp2, &tmp2, &tmp3);
 
     /* Extract t1 and write public key */
     poly_caddq(&tmp2);
 
-    poly_power2round(&tmp2, &tmp, &tmp2);
+    poly_power2round(&tmp2, &tmp3, &tmp2);
     polyt1_pack(pk + SEEDBYTES + i*POLYT1_PACKEDBYTES, &tmp2);
-    polyt0_pack(sk + 2*SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + K*POLYETA_PACKEDBYTES + i*POLYT0_PACKEDBYTES, &tmp);
+    polyt0_pack(sk + 2*SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + K*POLYETA_PACKEDBYTES + i*POLYT0_PACKEDBYTES, &tmp3);
   }
 
   shake256(tr, TRBYTES, pk, CRYPTO_PUBLICKEYBYTES);
@@ -206,13 +199,7 @@ rej:
     for(i = 0; i < L; i++) {
       poly_uniform_gamma1(&tmp, rhoprime, L*nonce + i);
       poly_ntt(&tmp);
-      poly_uniform(&tmp2, rho, (j << 8) + i);
-      if (i == 0){
-        poly_pointwise_montgomery(&wi, &tmp2, &tmp);
-      }else{ 
-        poly_pointwise_montgomery(&tmp2, &tmp2, &tmp);  
-        poly_add(&wi, &wi, &tmp2); 
-      }   // 同 S2
+      poly_uniform_pointwise_acc(&wi, rho, (j << 8) + i, &tmp, i == 0);
     }
 
     poly_reduce(&wi);
@@ -261,13 +248,7 @@ rej:
       for(i = 0; i < L; i++) {
         poly_uniform_gamma1(&tmp, rhoprime, L*nonce + i);
         poly_ntt(&tmp);
-        poly_uniform(&tmp2, rho, (j << 8) + i);
-        if (i == 0){
-          poly_pointwise_montgomery(&wi, &tmp2, &tmp);
-        }else{ 
-          poly_pointwise_montgomery(&tmp2, &tmp2, &tmp);  
-          poly_add(&wi, &wi, &tmp2); 
-        }   // 同 S2
+        poly_uniform_pointwise_acc(&wi, rho, (j << 8) + i, &tmp, i == 0);
       }
 
       poly_reduce(&wi);
@@ -420,7 +401,7 @@ int crypto_sign_verify_internal(const uint8_t *sig,
   uint8_t mu[CRHBYTES];
   uint8_t c[CTILDEBYTES];
   uint8_t c2[CTILDEBYTES];
-  poly cp, tmp, acc, tmp2;
+  poly cp, acc;
   keccak_state state;
 
   if(siglen != CRYPTO_BYTES)
@@ -453,12 +434,10 @@ int crypto_sign_verify_internal(const uint8_t *sig,
   for(j = k; j < OMEGA; ++j)
     if(sig[j])
       return -1;
-
-      
       
   for(i = 0; i < L; ++i){
-    polyz_unpack(&tmp2, sig + i*POLYZ_PACKEDBYTES - L*POLYZ_PACKEDBYTES);
-    if(poly_chknorm(&tmp2, GAMMA1 - BETA))
+    polyz_unpack(&acc, sig + i*POLYZ_PACKEDBYTES - L*POLYZ_PACKEDBYTES);
+    if(poly_chknorm(&acc, GAMMA1 - BETA))
       return -1;
   }
   /* Compute CRH(H(rho, t1), pre, msg) */
@@ -471,32 +450,23 @@ int crypto_sign_verify_internal(const uint8_t *sig,
   shake256_squeeze(mu, CRHBYTES, &state);
 
   /* Matrix-vector multiplication; compute Az - c2^dt1 */
-  poly_challenge(&cp, c);
-
-  poly_ntt(&cp);
+  
 
   k = 0;
   shake256_init(&state);
   shake256_absorb(&state, mu, CRHBYTES);
   for(i = 0; i < K; i++) {
-    poly_uniform(&tmp, rho, (i << 8) + 0);
-    polyz_unpack(&tmp2, sig - L*POLYZ_PACKEDBYTES);
-    poly_ntt(&tmp2);
-
-    poly_pointwise_montgomery(&acc, &tmp, &tmp2);   // j=0：直接寫進 acc
-    for(j = 1; j < L; ++j) {
-      poly_uniform(&tmp, rho, (i << 8) + j);  
-      polyz_unpack(&tmp2, sig + j*POLYZ_PACKEDBYTES - L*POLYZ_PACKEDBYTES);
-      poly_ntt(&tmp2);                 // 蓋掉上一個 a
-      poly_pointwise_montgomery(&tmp, &tmp, &tmp2);       // 原地：a = a∘z[j]（poly.S 先 ldm 再 stm，安全）
-      poly_add(&acc, &acc, &tmp);                  // acc += a；5 項 < 5q，後面的 reduce 照舊
+    poly_challenge(&cp, c);
+    poly_ntt(&cp);
+    polyt1_unpack(&acc, pk + SEEDBYTES + i*POLYT1_PACKEDBYTES);
+    poly_shiftl(&acc);  
+    poly_ntt(&acc);  
+    poly_pointwise_montgomery(&acc, &cp, &acc);
+    for(j = 0; j < L; ++j) {
+      polyz_unpack(&cp, sig + j*POLYZ_PACKEDBYTES - L*POLYZ_PACKEDBYTES);
+      poly_ntt(&cp);
+      poly_uniform_pointwise_acc(&acc, rho, (i << 8) + j, &cp, j == 0 ? 2 : 0);
     }
-
-    polyt1_unpack(&tmp, pk + SEEDBYTES + i*POLYT1_PACKEDBYTES);
-    poly_shiftl(&tmp);  
-    poly_ntt(&tmp);  
-    poly_pointwise_montgomery(&tmp, &cp, &tmp);
-    poly_sub(&acc, &acc, &tmp);
 
     poly_reduce(&acc);
     poly_invntt_tomont(&acc);
@@ -505,16 +475,16 @@ int crypto_sign_verify_internal(const uint8_t *sig,
     poly_caddq(&acc);
 
     for(j = 0; j < N; ++j)
-      tmp.coeffs[j] = 0;
+      cp.coeffs[j] = 0;
 
     for(j = k; j < sig[OMEGA + i]; ++j) {
-      tmp.coeffs[sig[j]] = 1;
+      cp.coeffs[sig[j]] = 1;
     }
     k = sig[OMEGA + i];
 
-    poly_use_hint(&acc, &acc, &tmp);
-    polyw1_pack((uint8_t *)tmp.coeffs, &acc);   // hint 用完了，tmp 借來放 pack 好的 128 B
-    shake256_absorb(&state, (uint8_t *)tmp.coeffs, POLYW1_PACKEDBYTES);
+    poly_use_hint(&acc, &acc, &cp);
+    polyw1_pack((uint8_t *)cp.coeffs, &acc);   // hint 用完了，tmp 借來放 pack 好的 128 B
+    shake256_absorb(&state, (uint8_t *)cp.coeffs, POLYW1_PACKEDBYTES);
   }
 
   /* Call random oracle and verify challenge */
