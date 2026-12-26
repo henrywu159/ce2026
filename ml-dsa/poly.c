@@ -492,17 +492,26 @@ void poly_uniform_eta(poly *a,
 *              - const uint8_t seed[]: byte array with seed of length CRHBYTES
 *              - uint16_t nonce: 16-bit nonce
 **************************************************/
-#define POLY_UNIFORM_GAMMA1_NBLOCKS ((POLYZ_PACKEDBYTES + STREAM256_BLOCKBYTES - 1)/STREAM256_BLOCKBYTES)
+/* y 分 4 次擠，一次 160 B（64 個係數），擠出來馬上解開存進 a，buf 從 680 B 變 160 B。
+ * 每 2 個係數 20 bit × 2 = 5 B，所以 GAMMA1_CHUNK 要是 5 的倍數，而且整除 640（POLYZ_PACKEDBYTES）。 */
+#define GAMMA1_CHUNK 160
 void poly_uniform_gamma1(poly *a,
                          const uint8_t seed[CRHBYTES],
                          uint16_t nonce)
 {
-  uint8_t buf[POLY_UNIFORM_GAMMA1_NBLOCKS*STREAM256_BLOCKBYTES];
+  unsigned int i, j;
+  uint8_t buf[GAMMA1_CHUNK];
   stream256_state state;
+  int32_t *r = a->coeffs;
 
   stream256_init(&state, seed, nonce);
-  stream256_squeezeblocks(buf, POLY_UNIFORM_GAMMA1_NBLOCKS, &state);
-  polyz_unpack(a, buf);
+  for(i = 0; i < POLYZ_PACKEDBYTES; i += GAMMA1_CHUNK) {
+    shake256_squeeze(buf, GAMMA1_CHUNK, &state);
+    for(j = 0; j < GAMMA1_CHUNK; j += 5) {
+      *r++ = GAMMA1 - (int32_t)(buf[j] | (uint32_t)buf[j+1] << 8 | (uint32_t)(buf[j+2] & 0x0F) << 16);
+      *r++ = GAMMA1 - (int32_t)(buf[j+2] >> 4 | (uint32_t)buf[j+3] << 4 | (uint32_t)buf[j+4] << 12);
+    }
+  }
 }
 
 /*************************************************
