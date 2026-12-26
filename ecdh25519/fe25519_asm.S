@@ -1,6 +1,7 @@
 .syntax unified
 .cpu cortex-m4
 .thumb
+#include "fe_macros.inc"
 
 .global fe25519_add
 .global fe25519_double
@@ -135,270 +136,49 @@ fe25519_sub:
     stm   r0, {r3-r10}
     pop   {r4-r11, pc}
 
-.macro MROW2 i, a0, a1, a2, a3, a4, a5, a6, a7, c1, slo, shi
-    ldr   r12, [r1, #4*\i]
-    ldr   r2,  [r1, #4*\i+4]
-    mov   \c1, #0
-    vmov  lr, s0
-    umaal \a0, \c1, r12, lr
-    vmov  \slo, \a0
-    mov   \a0, #0
-    umaal \a1, \a0, r2, lr
-    vmov  lr, s1
-    umaal \a1, \c1, r12, lr
-    umaal \a2, \a0, r2, lr
-    vmov  lr, s2
-    umaal \a2, \c1, r12, lr
-    umaal \a3, \a0, r2, lr
-    vmov  lr, s3
-    umaal \a3, \c1, r12, lr
-    umaal \a4, \a0, r2, lr
-    vmov  lr, s4
-    umaal \a4, \c1, r12, lr
-    umaal \a5, \a0, r2, lr
-    vmov  lr, s5
-    umaal \a5, \c1, r12, lr
-    umaal \a6, \a0, r2, lr
-    vmov  lr, s6
-    umaal \a6, \c1, r12, lr
-    umaal \a7, \a0, r2, lr
-    vmov  lr, s7
-    umaal \a7, \c1, r12, lr         @ 第 i 列先做完，c1 = t[i+8]
-    umaal \c1, \a0, r2, lr          @ 第 i+1 列加進 t[i+8]，a0 = t[i+9]
-    vmov  \shi, \a1
-.endm
+@ FPU-assisted multiplication and squaring: s0-s15 hold temporaries instead of
+@ the stack (technique and instruction sequence from E. Lenngren,
+@ X25519-Cortex-M4, curve25519-m4f variant, BSD-2-Clause, (c) Emil Lenngren).
+@ MUL_FPU: in r1 = &x, r2 = &y; out r0-r7.  SQR_FPU: in/out r0-r7.
+@ Both clobber r8-r12, lr (MUL_FPU also r1-r7) and s0-s15 (caller-saved).
 
-.macro REDUCTION
-    mov   r12, #38
-    mov   lr, #0
-    vmov  r4, s8
-    umaal r4, lr, r5, r12
-    vmov  r5, s9
-    umaal r5, lr, r6, r12
-    vmov  r6, s10
-    umaal r6, lr, r7, r12
-    vmov  r7, s11
-    umaal r7, lr, r8, r12
-    vmov  r8, s12
-    umaal r8, lr, r9, r12
-    vmov  r9, s13
-    umaal r9, lr, r10, r12
-    vmov  r10, s14
-    umaal r10, lr, r11, r12
-    vmov  r11, s15
-    umaal r11, lr, r3, r12
 
-    mul   lr, lr, r12
-    adds  r4, r4, lr
-    adcs  r5, r5, #0
-    adcs  r6, r6, #0
-    adcs  r7, r7, #0
-    adcs  r8, r8, #0
-    adcs  r9, r9, #0
-    adcs  r10, r10, #0
-    adcs  r11, r11, #0
+.p2align 2
+fe25519_mul:
+    push  {r0, r4-r11, lr}
+    MUL_FPU
+    ldr   r8, [sp]
+    stm   r8, {r0-r7}
+    pop   {r0, r4-r11, pc}
 
-    mov   lr, #0
-    adc   lr, lr, #0
-    mul   lr, lr, r12
-    adds  r4, r4, lr
-.endm
 
-fe25519_mul: 
-    push  {r4-r11, lr}
-    vldm  r2, {s0-s7}
+@ Squaring: SQR_FPU（Lenngren，見 fe_macros.inc）。
 
-    mov   r3, #0
-    mov   r4, #0
-    mov   r5, #0
-    mov   r6, #0
-    mov   r7, #0
-    mov   r8, #0
-    mov   r9, #0
-    mov   r10, #0
-    mov   r11, #0
-
-    MROW2 0, r6, r7, r8, r9, r10, r11, r3, r4, r5, s8, s9
-    MROW2 2, r8, r9, r10, r11, r3, r4, r5, r6, r7, s10, s11
-    MROW2 4, r10, r11, r3, r4, r5, r6, r7, r8, r9, s12, s13
-    MROW2 6, r3, r4, r5, r6, r7, r8, r9, r10, r11, s14, s15
-
-    @ r5-r11, r3 = t[8-15]
-    @ s8-s15 = t[0-7]
-    REDUCTION
-
-    stm   r0, {r4-r11}
-    pop   {r4-r11, pc}
-
+.global fe25519_square
+.type   fe25519_square, %function
+.p2align 2
 fe25519_square:
-    push  {r4-r11, lr}
-    vldm   r1, {s0-s7}
+    push  {r0, r4-r11, lr}
+    ldm   r1, {r0-r7}
+    SQR_FPU
+    ldr   r8, [sp]
+    stm   r8, {r0-r7}
+    pop   {r0, r4-r11, pc}
 
-    mov   r3, #0
-    mov   r4, #0
-    mov   r5, #0
-    mov   r6, #0
-    mov   r7, #0
-    mov   r8, #0
-    mov   r9, #0
-    mov   r10, #0
-    mov   r11, #0
-
-    vmov  r12, s0
-    mov   r5, #0
-    vmov  lr, s1
-    umaal r7, r5, r12, lr
-    vmov  lr, s2
-    umaal r8, r5, r12, lr
-    vmov  lr, s3
-    umaal r9, r5, r12, lr
-    vmov  lr, s4
-    umaal r10, r5, r12, lr
-    vmov  lr, s5
-    umaal r11, r5, r12, lr
-    vmov  lr, s6
-    umaal r3, r5, r12, lr
-    vmov  lr, s7
-    umaal r4, r5, r12, lr
-    vmov  s8, r6
-
-    vmov  r12, s1
-    mov   r6, #0
-    vmov  lr, s2
-    umaal r9, r6, r12, lr
-    vmov  lr, s3
-    umaal r10, r6, r12, lr
-    vmov  lr, s4
-    umaal r11, r6, r12, lr
-    vmov  lr, s5
-    umaal r3, r6, r12, lr
-    vmov  lr, s6
-    umaal r4, r6, r12, lr
-    vmov  lr, s7
-    umaal r5, r6, r12, lr
-    vmov  s9, r7
-
-    vmov  r12, s2
-    mov   r7, #0
-    vmov  lr, s3
-    umaal r11, r7, r12, lr
-    vmov  lr, s4
-    umaal r3, r7, r12, lr
-    vmov  lr, s5
-    umaal r4, r7, r12, lr
-    vmov  lr, s6
-    umaal r5, r7, r12, lr
-    vmov  lr, s7
-    umaal r6, r7, r12, lr
-    vmov  s10, r8
-
-    vmov  r12, s3
-    mov   r8, #0
-    vmov  lr, s4
-    umaal r4, r8, r12, lr
-    vmov  lr, s5
-    umaal r5, r8, r12, lr
-    vmov  lr, s6
-    umaal r6, r8, r12, lr
-    vmov  lr, s7
-    umaal r7, r8, r12, lr
-    vmov  s11, r9
-
-    vmov  r12, s4
-    mov   r9, #0
-    vmov  lr, s5
-    umaal r6, r9, r12, lr
-    vmov  lr, s6
-    umaal r7, r9, r12, lr
-    vmov  lr, s7
-    umaal r8, r9, r12, lr
-    vmov  s12, r10
-
-    vmov  r12, s5
-    mov   r10, #0
-    vmov  lr, s6
-    umaal r8, r10, r12, lr
-    vmov  lr, s7
-    umaal r9, r10, r12, lr
-    vmov  s13, r11
-
-    vmov  r12, s6
-    mov   r11, #0
-    vmov  lr, s7
-    umaal r10, r11, r12, lr
-    vmov  s14, r3
-
-    mov   r3, #0
-    vmov  s15, r4
-
-    mov   r2, #0
-    mov   lr, #0
-    vmov  r4, s8
-    vmov  r1, s9
-    adds  r1, r1, r1
-    vmov  r12, s0
-    umaal r4, lr, r12, r12
-    umaal r1, lr, r2, r2
-    vmov  s8, r4
-    vmov  s9, r1
-
-    vmov  r4, s10
-    vmov  r1, s11
-    adcs  r4, r4, r4
-    adcs  r1, r1, r1
-    vmov  r12, s1
-    umaal r4, lr, r12, r12
-    umaal r1, lr, r2, r2
-    vmov  s10, r4
-    vmov  s11, r1
-
-    vmov  r4, s12
-    vmov  r1, s13
-    adcs  r4, r4, r4
-    adcs  r1, r1, r1
-    vmov  r12, s2
-    umaal r4, lr, r12, r12
-    umaal r1, lr, r2, r2
-    vmov  s12, r4
-    vmov  s13, r1
-
-    vmov  r4, s14
-    vmov  r1, s15
-    adcs  r4, r4, r4
-    adcs  r1, r1, r1
-    vmov  r12, s3
-    umaal r4, lr, r12, r12
-    umaal r1, lr, r2, r2
-    vmov  s14, r4
-    vmov  s15, r1
-
-    adcs  r5, r5, r5
-    adcs  r6, r6, r6
-    vmov  r12, s4
-    umaal r5, lr, r12, r12
-    umaal r6, lr, r2, r2
-
-    adcs  r7, r7, r7
-    adcs  r8, r8, r8
-    vmov  r12, s5
-    umaal r7, lr, r12, r12
-    umaal r8, lr, r2, r2
-
-    adcs  r9, r9, r9
-    adcs  r10, r10, r10
-    vmov  r12, s6
-    umaal r9, lr, r12, r12
-    umaal r10, lr, r2, r2
-
-    adcs  r11, r11, r11
-    adcs  r3, r3, r3
-    vmov  r12, s7
-    umaal r11, lr, r12, r12
-    umaal r3, lr, r2, r2
-
-    @ r5-r11, r3 = t[8-15]
-    @ s8-s15 = t[0-7]
-    REDUCTION
-
-    stm   r0, {r4-r11}
-    pop   {r4-r11, pc}
+@ r = x^(2^n), n >= 1 (n is public)
+.global fe25519_sqr_many
+.type   fe25519_sqr_many, %function
+.p2align 4
+.skip 2
+fe25519_sqr_many:
+    push  {r0, r2, r3, r4-r11, lr}
+    ldm   r1, {r0-r7}
+1:
+    SQR_FPU
+    ldr   r8, [sp, #4]
+    subs  r8, r8, #1
+    str   r8, [sp, #4]
+    bne   1b
+    ldr   r8, [sp]
+    stm   r8, {r0-r7}
+    pop   {r0, r2, r3, r4-r11, pc}

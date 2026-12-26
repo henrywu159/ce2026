@@ -59,6 +59,8 @@ void fe25519_mul(fe25519 *r, const fe25519 *x, const fe25519 *y);
 
 void fe25519_square(fe25519 *r, const fe25519 *x);
 
+void fe25519_sqr_many(fe25519 *r, const fe25519 *x, int n);
+
 void fe25519_invert(fe25519 *r, const fe25519 *x);
 
 void fe25519_pow2523(fe25519 *r, const fe25519 *x);
