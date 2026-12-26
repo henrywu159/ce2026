@@ -38,6 +38,13 @@ void poly_use_hint(poly *b, const poly *a, const poly *h);
 
 #define poly_chknorm DILITHIUM_NAMESPACE(poly_chknorm)
 int poly_chknorm(const poly *a, int32_t B);
+typedef struct { uint8_t pos[TAU]; int8_t sgn[TAU]; } poly_challenge_c;   /* 98 B */
+#define poly_challenge_compress DILITHIUM_NAMESPACE(poly_challenge_compress)
+void poly_challenge_compress(poly_challenge_c *cc, const poly *c);
+#define poly_schoolbook_eta DILITHIUM_NAMESPACE(poly_schoolbook_eta)
+void poly_schoolbook_eta(poly *r, const poly_challenge_c *cc, const uint8_t *eta_packed);
+#define poly_schoolbook_t0 DILITHIUM_NAMESPACE(poly_schoolbook_t0)
+void poly_schoolbook_t0(poly *r, const poly_challenge_c *cc, const uint8_t *t0_packed);
 #define poly_uniform_pointwise_acc DILITHIUM_NAMESPACE(poly_uniform_pointwise_acc)
 void poly_uniform_pointwise_acc(poly *acc, const uint8_t seed[SEEDBYTES], uint16_t nonce, const poly *b, int first);
 #define poly_uniform DILITHIUM_NAMESPACE(poly_uniform)

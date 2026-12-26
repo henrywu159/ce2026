@@ -934,3 +934,59 @@ void polyw1_pack(uint8_t *r, const poly *a) {
 
   DBENCH_STOP(*tpack);
 }
+
+void poly_challenge_compress(poly_challenge_c *compressed, const poly *origin){
+  unsigned int i, k = 0;
+  for(i = 0; i < N; i++){
+    if(origin->coeffs[i] != 0){
+      compressed->pos[k] = i;
+      compressed->sgn[k] = origin->coeffs[i];
+      k++;
+    }
+  }
+}
+
+static inline void schoolbook_add(poly *r, const poly_challenge_c *cc, unsigned int j, int32_t a)
+{
+  unsigned int k, idx;
+  int32_t s;
+
+  for(k = 0; k < TAU; ++k) {
+    s = cc->sgn[k];                              /* +1 或 -1 */
+    idx = j + cc->pos[k];
+    if(idx < N)                                  /* 依公開的位置 */
+      r->coeffs[idx] += s*a;
+    else
+      r->coeffs[idx - N] -= s*a;
+  }
+}
+
+void poly_schoolbook_eta(poly *r, const poly_challenge_c *cc, const uint8_t *a)
+{
+  unsigned int i;
+
+  for(i = 0; i < N; ++i)
+    r->coeffs[i] = 0;
+  for(i = 0; i < N/2; ++i) {
+    schoolbook_add(r, cc, 2*i+0, ETA - (int32_t)(a[i] & 0x0F));
+    schoolbook_add(r, cc, 2*i+1, ETA - (int32_t)(a[i] >> 4));
+  }
+}
+
+void poly_schoolbook_t0(poly *r, const poly_challenge_c *cc, const uint8_t *a)
+{
+  unsigned int i, b, o;
+  uint32_t v;
+
+  for(i = 0; i < N; ++i)
+    r->coeffs[i] = 0;
+  for(i = 0; i < N; ++i) {
+    b = (13*i) >> 3;                  /* 第 i 個係數從第 b 個 byte 的第 o 個 bit 開始 */
+    o = (13*i) & 7;
+    v = a[b] | (uint32_t)a[b+1] << 8;
+    if(o + 13 > 16)                   /* 依公開的 i：要不要讀第 3 個 byte（最後一個係數不會讀超過） */
+      v |= (uint32_t)a[b+2] << 16;
+    v = (v >> o) & 0x1FFF;
+    schoolbook_add(r, cc, i, (1 << (D-1)) - (int32_t)v);
+  }
+}

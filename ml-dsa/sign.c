@@ -162,7 +162,8 @@ int crypto_sign_signature_internal(uint8_t *sig,
   const uint8_t *rho, *tr, *key;
   uint8_t *mu, *rhoprime;
   uint16_t nonce = -1;   // 0xFFFF，rej 一進來 ++ 就變成 0
-  poly cp, tmp, tmp2, wi;   // wi：w 的一列（第一階段最後算第 0 列、留到 hint 迴圈用）
+  poly tmp, tmp2, wi;   // wi：w 的一列（第一階段最後算第 0 列、留到 hint 迴圈用）
+  poly_challenge_c cc;
   uint8_t *hint;
   unsigned int j, jj;
   keccak_state state;
@@ -205,7 +206,7 @@ rej:
     poly_reduce(&wi);
     poly_invntt_tomont(&wi);
     poly_caddq(&wi);
-    poly_decompose(&tmp, &cp, &wi);
+    poly_decompose(&tmp, &tmp2, &wi);
     polyw1_pack(sig + j*POLYW1_PACKEDBYTES, &tmp);
   }
 
@@ -214,16 +215,12 @@ rej:
   shake256_absorb(&state, sig, K*POLYW1_PACKEDBYTES);
   shake256_finalize(&state);
   shake256_squeeze(sig, CTILDEBYTES, &state);
-  poly_challenge(&cp, sig);
-  poly_ntt(&cp);
+  poly_challenge(&tmp2, sig);
+  poly_challenge_compress(&cc, &tmp2);
 
   /* Compute z, reject if it reveals secret */
   for(i = 0; i < L; i++) {
-    polyeta_unpack(&tmp2, sk + 2 * SEEDBYTES + TRBYTES + i*POLYETA_PACKEDBYTES);
-    poly_ntt(&tmp2);
-    poly_pointwise_montgomery(&tmp2, &cp, &tmp2); 
-
-    poly_invntt_tomont(&tmp2);
+    poly_schoolbook_eta(&tmp2, &cc, sk + 2 * SEEDBYTES + TRBYTES + i*POLYETA_PACKEDBYTES);
     poly_uniform_gamma1(&tmp, rhoprime, L*nonce + i);
     poly_add(&tmp2, &tmp, &tmp2);
     poly_reduce(&tmp2);
@@ -243,7 +240,7 @@ rej:
   n = 0;
   for(j = 0; j < K; j++) {
     /* j = 0：wi 還是第一階段最後算的第 0 列，直接用。
-     * 其他列重算（同一個 nonce，跟第一階段逐 bit 相同）；cp 是 ĉ，只能借 tmp、tmp2 */
+     * 其他列重算（同一個 nonce，跟第一階段逐 bit 相同）；只能借 tmp、tmp2 */
     if(j != 0) {
       for(i = 0; i < L; i++) {
         poly_uniform_gamma1(&tmp, rhoprime, L*nonce + i);
@@ -258,20 +255,14 @@ rej:
 
     /* w1 放 tmp、w0 放 wi；tmp2 = c*s2[j]，w0 -= tmp2 */
     poly_decompose(&tmp, &wi, &wi);
-    polyeta_unpack(&tmp2, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + j*POLYETA_PACKEDBYTES);
-    poly_ntt(&tmp2);
-    poly_pointwise_montgomery(&tmp2, &cp, &tmp2);
-    poly_invntt_tomont(&tmp2);
+    poly_schoolbook_eta(&tmp2, &cc, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + j*POLYETA_PACKEDBYTES);
     poly_sub(&wi, &wi, &tmp2);
     poly_reduce(&wi);
     if(poly_chknorm(&wi, GAMMA2 - BETA))
       goto rej;
 
     /* tmp2 = c*t0[j] */
-    polyt0_unpack(&tmp2, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + K*POLYETA_PACKEDBYTES + j*POLYT0_PACKEDBYTES);
-    poly_ntt(&tmp2);
-    poly_pointwise_montgomery(&tmp2, &cp, &tmp2);
-    poly_invntt_tomont(&tmp2);
+    poly_schoolbook_t0(&tmp2, &cc, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + K*POLYETA_PACKEDBYTES + j*POLYT0_PACKEDBYTES);
     poly_reduce(&tmp2);
     if(poly_chknorm(&tmp2, GAMMA2))
       goto rej;
