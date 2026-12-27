@@ -17,7 +17,7 @@ typedef struct
 
 /* Projective Niels point (Y-X, Y+X, 2Z, 2*d*T), used for the
  * variable-base window table. Same field names as group_ge_affine_niels,
- * plus z (stores 2Z). Neutral is (1, 1, 2, 0). 128 bytes (smult_asm.S). */
+ * plus z (stores 2Z). Neutral is (1, 1, 2, 0). 128 bytes (select_asm.S). */
 typedef struct
 {
 	fe25519 y_minus_x;
@@ -27,7 +27,7 @@ typedef struct
 } group_ge_proj_niels;
 
 /* Affine Niels point (y-x, x+y, 2*d*x*y), Z = 1, used for the fixed-base
- * table; neutral is (1, 1, 0). 96 bytes (smult_asm.S). */
+ * table; neutral is (1, 1, 0). 96 bytes (select_asm.S). */
 typedef struct
 {
 	fe25519 y_minus_x;

@@ -24,10 +24,10 @@ static void recode16(signed char e[64], const unsigned char t[32]){
 
 /* ---- Variable base: crypto_scalarmult ---- */
 
-/* smult_asm.S: r = table[|d|-1] (negated if d < 0), neutral if d == 0; constant time. */
+/* select_asm.S: r = table[|d|-1] (negated if d < 0), neutral if d == 0; constant time. */
 void select_proj_niels(group_ge_proj_niels *r, const group_ge_proj_niels table[8], signed char d);
 _Static_assert(sizeof(group_ge_proj_niels) == 128 && sizeof(group_ge_affine_niels) == 96,
-               "smult_asm.S hard-codes the entry sizes");
+               "select_asm.S hard-codes the entry sizes");
 
 int crypto_scalarmult(unsigned char *ss, const unsigned char *sk, const unsigned char *pk)
 {
@@ -88,7 +88,7 @@ int crypto_scalarmult(unsigned char *ss, const unsigned char *sk, const unsigned
 
 /* ---- Fixed base: crypto_scalarmult_base ---- */
 
-/* smult_asm.S */
+/* select_asm.S */
 void select_affine_niels(group_ge_affine_niels *r, const group_ge_affine_niels table[8], signed char d);
 
 int crypto_scalarmult_base(unsigned char *pk, const unsigned char *sk)
