@@ -182,3 +182,34 @@ fe25519_sqr_many:
     ldr   r8, [sp]
     stm   r8, {r0-r7}
     pop   {r0, r2, r3, r4-r11, pc}
+
+.global fe_mulR
+.type   fe_mulR, %function
+.p2align 4
+fe_mulR:
+    push  {lr}
+    MUL_FPU
+    pop   {pc}
+
+.global fe_sqrR
+.type   fe_sqrR, %function
+.p2align 4
+.skip 2
+fe_sqrR:
+    push  {lr}
+    SQR_FPU
+    pop   {pc}
+
+.global fe_addR
+.type   fe_addR, %function
+.p2align 4
+fe_addR:
+    ADD_R
+    bx    lr
+
+.global fe_subR
+.type   fe_subR, %function
+.p2align 4
+fe_subR:
+    SUB_R
+    bx    lr
