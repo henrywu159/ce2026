@@ -37,11 +37,6 @@ static uint32_t times19(uint32_t a)
   return (a << 4) + (a << 1) + a;
 }
 
-// static uint32_t times38(uint32_t a)
-// {
-//   return (a << 5) + (a << 2) + (a << 1);
-// }
-
 static void reduce(fe25519 *r)
 {
   int i,rep;
@@ -87,7 +82,7 @@ void fe25519_unpack(fe25519 *r, const unsigned char x[32])
             | ((uint32_t)x[4*i + 2] << 16)
             | ((uint32_t)x[4*i + 3] << 24);
   }
-  /* Preserve the existing decoding rule: ignore input bit 255. */
+  /* Input bit 255 is ignored. */
   r->v[REGISTERS-1] &= UINT32_C(0x7fffffff);
 }
 

@@ -64,16 +64,15 @@ int32_t decompose(int32_t *a0, int32_t a) {
 *
 * Returns 1 if overflow.
 **************************************************/
-/* 不讓編譯器看穿「x | -x 的最高位」其實是 x != 0，否則它會改用 cmp＋it（依秘密的條件執行） */
+/* 不讓編譯器把下面的 mask 運算換成依秘密的條件執行（it） */
 static inline uint32_t ct_barrier(uint32_t x) { __asm__ volatile("" : "+r"(x)); return x; }
 
 unsigned int make_hint(int32_t a0, int32_t a1) {
-  /* 2.8：無分支版。|a0| < 2·GAMMA2，|a1| < 2^4，下面的加減都不會溢位。
-   * 原本：a0 > GAMMA2 || a0 < -GAMMA2 || (a0 == -GAMMA2 && a1 != 0) */
-  uint32_t gt = (uint32_t)(GAMMA2 - a0) >> 31;           /* a0 > GAMMA2 */
-  uint32_t lt = (uint32_t)(a0 + GAMMA2) >> 31;           /* a0 < -GAMMA2 */
+  /* a0 > GAMMA2 || a0 < -GAMMA2 || (a0 == -GAMMA2 && a1 != 0)，沒有分支 */
+  uint32_t gt = (uint32_t)(GAMMA2 - a0) >> 31;
+  uint32_t lt = (uint32_t)(a0 + GAMMA2) >> 31;
   uint32_t e  = (uint32_t)(a0 + GAMMA2);
-  uint32_t eq = ct_barrier(~(e | (0u - e))) >> 31;                /* a0 == -GAMMA2：e == 0 時 ~(e|-e) 最高位才是 1 */
+  uint32_t eq = ct_barrier(~(e | (0u - e))) >> 31;                /* e == 0 */
   uint32_t nz = ct_barrier((uint32_t)a1 | (0u - (uint32_t)a1)) >> 31;   /* a1 != 0 */
   return gt | lt | (eq & nz);
 }

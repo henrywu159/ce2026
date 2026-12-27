@@ -136,12 +136,9 @@ fe25519_sub:
     stm   r0, {r3-r10}
     pop   {r4-r11, pc}
 
-@ FPU-assisted multiplication and squaring: s0-s15 hold temporaries instead of
-@ the stack (technique and instruction sequence from E. Lenngren,
-@ X25519-Cortex-M4, curve25519-m4f variant, BSD-2-Clause, (c) Emil Lenngren).
+@ MUL_FPU, SQR_FPU: from Emil Lenngren's X25519-Cortex-M4 (see fe_macros.inc).
 @ MUL_FPU: in r1 = &x, r2 = &y; out r0-r7.  SQR_FPU: in/out r0-r7.
-@ Both clobber r8-r12, lr (MUL_FPU also r1-r7) and s0-s15 (caller-saved).
-
+@ Both clobber r8-r12, lr and s0-s15.
 
 .p2align 2
 fe25519_mul:
@@ -151,8 +148,6 @@ fe25519_mul:
     stm   r8, {r0-r7}
     pop   {r0, r4-r11, pc}
 
-
-@ Squaring: SQR_FPU（Lenngren，見 fe_macros.inc）。
 
 .global fe25519_square
 .type   fe25519_square, %function

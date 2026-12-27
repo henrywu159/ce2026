@@ -108,12 +108,12 @@ int crypto_sign_keypair(uint8_t *pk, uint8_t *sk) {
   return crypto_sign_keypair_internal(pk, sk, seed);
 }
 
-/* 2.8：把 h（每個係數 0 或 1）裡 1 的位置依序寫進 hint[n..]，回傳新的 n。
- * 原本是 if(h[i]) hint[n++] = i：分支依 h，位址依 n，兩個都跟秘密有關（被拒的那輪不公開）。
- * 這裡每個 i 都把 hint[0..OMEGA) 整個掃一遍，只在 k == n 而且 h[i] == 1 的位置用 mask 寫入，
- * 迴圈次數和位址都跟秘密無關。呼叫前已經確定 n + (h 裡 1 的個數) ≤ OMEGA。 */
-static inline uint32_t ct_barrier(uint32_t x) { __asm__ volatile("" : "+r"(x)); return x; }   /* 見 rounding.c */
+/* 見 rounding.c */
+static inline uint32_t ct_barrier(uint32_t x) { __asm__ volatile("" : "+r"(x)); return x; }
 
+/* 把 h 裡 1 的位置依序寫進 hint[n..]，回傳新的 n。
+ * 被拒的那輪 h 不公開，所以每個 i 都掃完整個 hint，分支和位址都不依 h 和 n。
+ * 呼叫前要確定 n + (h 裡 1 的個數) ≤ OMEGA。 */
 static unsigned int __attribute__((noinline)) hint_write_ct(uint8_t *hint, unsigned int n, const poly *h)
 {
   unsigned int i, k;
@@ -161,8 +161,8 @@ int crypto_sign_signature_internal(uint8_t *sig,
   uint8_t seedbuf[2*CRHBYTES];
   const uint8_t *rho, *tr, *key;
   uint8_t *mu, *rhoprime;
-  uint16_t nonce = -1;   // 0xFFFF，rej 一進來 ++ 就變成 0
-  poly tmp, tmp2, wi;   // wi：w 的一列（第一階段最後算第 0 列、留到 hint 迴圈用）
+  uint16_t nonce = -1;   /* rej 一開始就 ++，第一輪是 0 */
+  poly tmp, tmp2, wi;    /* wi：w 的一列 */
   poly_challenge_c cc;
   uint8_t *hint;
   unsigned int j, jj;
@@ -192,8 +192,7 @@ int crypto_sign_signature_internal(uint8_t *sig,
   shake256_squeeze(rhoprime, CRHBYTES, &state);
 
 rej:
-  /* w = A·y 一列一列算：每列重新產生 y[0..L-1]，算完就 decompose、w1 pack 進 sig */
-  /* 順序是 1, 2, …, K-1, 0：最後算第 0 列，wi 留著給 hint 迴圈的 j = 0 用，不用重算 */
+  /* w = A*y 一列一列算，w1 先放在 sig。第 0 列最後算，wi 留給 hint 迴圈的 j = 0 */
   nonce ++;
   for(jj = 0; jj < K; jj++) {
     j = (jj + 1) % K;
@@ -239,8 +238,7 @@ rej:
 
   n = 0;
   for(j = 0; j < K; j++) {
-    /* j = 0：wi 還是第一階段最後算的第 0 列，直接用。
-     * 其他列重算（同一個 nonce，跟第一階段逐 bit 相同）；只能借 tmp、tmp2 */
+    /* 其他列的 w 沒有存，重算 */
     if(j != 0) {
       for(i = 0; i < L; i++) {
         poly_uniform_gamma1(&tmp, rhoprime, L*nonce + i);
@@ -253,7 +251,7 @@ rej:
       poly_caddq(&wi);
     }
 
-    /* w1 放 tmp、w0 放 wi；tmp2 = c*s2[j]，w0 -= tmp2 */
+    /* tmp = w1，wi = w0 - c*s2[j] */
     poly_decompose(&tmp, &wi, &wi);
     poly_schoolbook_eta(&tmp2, &cc, sk + 2 * SEEDBYTES + TRBYTES + L*POLYETA_PACKEDBYTES + j*POLYETA_PACKEDBYTES);
     poly_sub(&wi, &wi, &tmp2);
@@ -267,16 +265,14 @@ rej:
     if(poly_chknorm(&tmp2, GAMMA2))
       goto rej;
 
-    /* hint：tmp2 變成 0/1，1 的位置寫進 sig */
     poly_add(&wi, &wi, &tmp2);
     if(n + poly_make_hint(&tmp2, &wi, &tmp) > OMEGA)
       goto rej;
-      
-    n = hint_write_ct(hint, n, &tmp2);   // 2.8：無分支、位址不依秘密
+
+    n = hint_write_ct(hint, n, &tmp2);
     hint[OMEGA + j] = n;
   }
 
-  /* Write signature：c~ 已經在 sig[0..CTILDEBYTES)，h 也寫好了，只剩 z */
   *siglen = CRYPTO_BYTES;
   return 0;
 }
@@ -441,8 +437,6 @@ int crypto_sign_verify_internal(const uint8_t *sig,
   shake256_squeeze(mu, CRHBYTES, &state);
 
   /* Matrix-vector multiplication; compute Az - c2^dt1 */
-  
-
   k = 0;
   shake256_init(&state);
   shake256_absorb(&state, mu, CRHBYTES);
@@ -474,7 +468,7 @@ int crypto_sign_verify_internal(const uint8_t *sig,
     k = sig[OMEGA + i];
 
     poly_use_hint(&acc, &acc, &cp);
-    polyw1_pack((uint8_t *)cp.coeffs, &acc);   // hint 用完了，tmp 借來放 pack 好的 128 B
+    polyw1_pack((uint8_t *)cp.coeffs, &acc);   /* 借 cp 的空間 */
     shake256_absorb(&state, (uint8_t *)cp.coeffs, POLYW1_PACKEDBYTES);
   }
 

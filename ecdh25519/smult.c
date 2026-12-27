@@ -5,8 +5,7 @@
 void ge_dbl4_asm(group_ge *r, const group_ge *p);
 static const fe25519 ge25519_invd = {{0xcdc9f843, 0x25e0f276, 0x4279542e, 0x0b5dd698, 0xcdb9cf66, 0x2b162114, 0x14d5ce43, 0x40907ed2}};
 
-/* ---- Shared: signed radix-16 recoding ---- */
-
+/* Signed radix-16 digits in [-8, 8]. */
 static void recode16(signed char e[64], const unsigned char t[32]){
   int i, carry = 0;
   for(i = 0; i < 32; i++){
@@ -22,9 +21,7 @@ static void recode16(signed char e[64], const unsigned char t[32]){
   e[63] += carry;
 }
 
-/* ---- Variable base: crypto_scalarmult ---- */
-
-/* select_asm.S: r = table[|d|-1] (negated if d < 0), neutral if d == 0; constant time. */
+/* r = table[|d|-1] (negated if d < 0), neutral if d == 0; constant time. */
 void select_proj_niels(group_ge_proj_niels *r, const group_ge_proj_niels table[8], signed char d);
 _Static_assert(sizeof(group_ge_proj_niels) == 128 && sizeof(group_ge_affine_niels) == 96,
                "select_asm.S hard-codes the entry sizes");
@@ -86,9 +83,6 @@ int crypto_scalarmult(unsigned char *ss, const unsigned char *sk, const unsigned
   return 0;
 }
 
-/* ---- Fixed base: crypto_scalarmult_base ---- */
-
-/* select_asm.S */
 void select_affine_niels(group_ge_affine_niels *r, const group_ge_affine_niels table[8], signed char d);
 
 int crypto_scalarmult_base(unsigned char *pk, const unsigned char *sk)

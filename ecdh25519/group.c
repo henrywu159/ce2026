@@ -3,7 +3,7 @@
 #include "group.h"
 #include <stddef.h>
 
-/* point_asm.S（tools/gen_point_asm.py 產生）：field 運算走暫存器傳值的 fe_mulR 等 */
+/* point_asm.S */
 void ge_dbl_asm(group_ge *r, const group_ge *p, int with_t);
 void ge_addc_asm(group_ge *r, const group_ge *p, const group_ge_proj_niels *q, int with_t);
 void ge_adds_asm(group_ge *r, const group_ge *p, const group_ge_affine_niels *q);
@@ -11,7 +11,7 @@ _Static_assert(offsetof(group_ge, y) == 32 && offsetof(group_ge, z) == 64 && off
 _Static_assert(offsetof(group_ge_proj_niels, x_plus_y) == 32 && offsetof(group_ge_proj_niels, z) == 64 && offsetof(group_ge_proj_niels, t2d) == 96, "proj_niels layout");
 _Static_assert(offsetof(group_ge_affine_niels, x_plus_y) == 32 && offsetof(group_ge_affine_niels, t2d) == 64, "affine_niels layout");
 
-/* ---- 1. Constants, base point and internal point types ---- */
+/* ---- Constants and base point ---- */
 
 /*
  * Arithmetic on the twisted Edwards curve -x^2 + y^2 = 1 + dx^2y^2
@@ -37,119 +37,13 @@ const group_ge group_ge_base = {{{0x8f25d51a, 0xc9562d60, 0x9525a7b2, 0x692cc760
                               {{0x00000001, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000}},
                               {{0xa5b7dda3, 0x6dde8ab3, 0x775152f5, 0x20f09f80, 0x64abe37d, 0x66ea4e8e, 0xd78b7665, 0x67875f0f}}};
 
-// #define ge25519_p3 group_ge
-
-// typedef struct
-// {
-//   fe25519 x;
-//   fe25519 z;
-//   fe25519 y;
-//   fe25519 t;
-// } ge25519_p1p1;
-
-// typedef struct
-// {
-//   fe25519 x;
-//   fe25519 y;
-//   fe25519 z;
-// } ge25519_p2;
-
 typedef struct
 {
   fe25519 x;
   fe25519 y;
 } ge25519_aff;
 
-/* ---- 2. Internal formulas (p1p1 results and conversions) ----
- * C 版，A2 之後由 point_asm.S 取代，註解保留當對照；group_ge_add 沒有人呼叫，也一起註解。 */
-
-// static void p1p1_to_p2(ge25519_p2 *r, const ge25519_p1p1 *p)
-// {
-//   fe25519_mul(&r->x, &p->x, &p->t);
-//   fe25519_mul(&r->y, &p->y, &p->z);
-//   fe25519_mul(&r->z, &p->z, &p->t);
-// }
-
-// static void p1p1_to_p3(ge25519_p3 *r, const ge25519_p1p1 *p)
-// {
-//   p1p1_to_p2((ge25519_p2 *)r, p);
-//   fe25519_mul(&r->t, &p->x, &p->y);
-// }
-
-// /* See http://www.hyperelliptic.org/EFD/g1p/auto-twisted-extended-1.html#doubling-dbl-2008-hwcd */
-// static void dbl_p1p1(ge25519_p1p1 *r, const ge25519_p2 *p)
-// {
-//   fe25519 a,b,c,d;
-//   fe25519_square(&a, &p->x);
-//   fe25519_square(&b, &p->y);
-//   fe25519_square(&c, &p->z);
-//   fe25519_add(&c, &c, &c);
-//   fe25519_neg(&d, &a);
-
-//   fe25519_add(&r->x, &p->x, &p->y);
-//   fe25519_square(&r->x, &r->x);
-//   fe25519_sub(&r->x, &r->x, &a);
-//   fe25519_sub(&r->x, &r->x, &b);
-//   fe25519_add(&r->z, &d, &b);
-//   fe25519_sub(&r->t, &r->z, &c);
-//   fe25519_sub(&r->y, &d, &b);
-// }
-
-// static void add_p1p1(ge25519_p1p1 *r, const ge25519_p3 *p, const ge25519_p3 *q)
-// {
-//   fe25519 a, b, c, d, t;
-
-//   fe25519_sub(&a, &p->y, &p->x); /* A = (Y1-X1)*(Y2-X2) */
-//   fe25519_sub(&t, &q->y, &q->x);
-//   fe25519_mul(&a, &a, &t);
-//   fe25519_add(&b, &p->x, &p->y); /* B = (Y1+X1)*(Y2+X2) */
-//   fe25519_add(&t, &q->x, &q->y);
-//   fe25519_mul(&b, &b, &t);
-//   fe25519_mul(&c, &p->t, &q->t); /* C = T1*k*T2 */
-//   fe25519_mul(&c, &c, &ge25519_ec2d);
-//   fe25519_mul(&d, &p->z, &q->z); /* D = Z1*2*Z2 */
-//   fe25519_add(&d, &d, &d);
-//   fe25519_sub(&r->x, &b, &a); /* E = B-A */
-//   fe25519_sub(&r->t, &d, &c); /* F = D-C */
-//   fe25519_add(&r->z, &d, &c); /* G = D+C */
-//   fe25519_add(&r->y, &b, &a); /* H = B+A */
-// }
-
-// static void add_p1p1_proj_niels(ge25519_p1p1 *r, const ge25519_p3 *p, const group_ge_proj_niels *q)
-// {
-//   fe25519 a, b, c, d;
-
-//   fe25519_sub(&a, &p->y, &p->x); /* A = (Y1-X1)*(Y2-X2) */
-//   fe25519_mul(&a, &a, &q->y_minus_x);
-//   fe25519_add(&b, &p->x, &p->y); /* B = (Y1+X1)*(Y2+X2) */
-//   fe25519_mul(&b, &b, &q->x_plus_y);
-//   fe25519_mul(&c, &p->t, &q->t2d); /* C = T1*(2*d*x2*y2) */
-//   fe25519_mul(&d, &p->z, &q->z); /* D = 2*Z1*/
-  
-//   fe25519_sub(&r->x, &b, &a); /* E = B-A */
-//   fe25519_sub(&r->t, &d, &c); /* F = D-C */
-//   fe25519_add(&r->z, &d, &c); /* G = D+C */
-//   fe25519_add(&r->y, &b, &a); /* H = B+A */
-// }
-
-// static void add_p1p1_affine_niels(ge25519_p1p1 *r, const ge25519_p3 *p, const group_ge_affine_niels *q)
-// {
-//   fe25519 a, b, c, d;
-
-//   fe25519_sub(&a, &p->y, &p->x); /* A = (Y1-X1)*(Y2-X2) */
-//   fe25519_mul(&a, &a, &q->y_minus_x);
-//   fe25519_add(&b, &p->x, &p->y); /* B = (Y1+X1)*(Y2+X2) */
-//   fe25519_mul(&b, &b, &q->x_plus_y);
-//   fe25519_mul(&c, &p->t, &q->t2d); /* C = T1*(2*d*x2*y2) */
-//   fe25519_add(&d, &p->z, &p->z); /* D = 2*Z1, since Z2=1 */
-  
-//   fe25519_sub(&r->x, &b, &a); /* E = B-A */
-//   fe25519_sub(&r->t, &d, &c); /* F = D-C */
-//   fe25519_add(&r->z, &d, &c); /* G = D+C */
-//   fe25519_add(&r->y, &b, &a); /* H = B+A */
-// }
-
-/* ---- 3. Encoding (Ristretto) ---- */
+/* ---- Encoding (Ristretto) ---- */
 
 /* Packing and unpacking is using Hamburg's "ristretto" approach. See
  * https://eprint.iacr.org/2015/673 and
@@ -295,7 +189,7 @@ void group_ge_pack(unsigned char r[GROUP_GE_PACKEDBYTES], const group_ge *x)
   fe25519_pack(r, &s);
 }
 
-/* ---- 4. group_ge: extended (p3) and projective (p2) points ---- */
+/* ---- group_ge: extended (p3) and projective (p2) points ---- */
 
 void group_ge_setzero(group_ge *r){
   r->x = fe25519_zero;
@@ -318,13 +212,6 @@ void group_ge_cswap(group_ge *r, group_ge *x, unsigned char b){
 	fe25519_cswap(&r->t, &x->t, b);
 }
 
-// void group_ge_add(group_ge *r, const group_ge *x, const group_ge *y)
-// {
-//   ge25519_p1p1 t;
-//   add_p1p1(&t, x, y);
-//   p1p1_to_p3(r,&t);
-// }
-
 void group_ge_double(group_ge *r, const group_ge *x)
 {
   ge_dbl_asm(r, x, 1);
@@ -335,7 +222,7 @@ void group_ge_double_p2(group_ge *r, const group_ge *x){
 
 }
 
-/* ---- 5. group_ge_proj_niels: window table entries (Y-X, Y+X, 2Z, 2dT) ---- */
+/* ---- group_ge_proj_niels: window table entries (Y-X, Y+X, 2Z, 2dT) ---- */
 
 void group_ge_to_proj_niels(group_ge_proj_niels *r, const group_ge *p){
   fe25519_sub(&r->y_minus_x, &p->y, &p->x);
@@ -353,7 +240,7 @@ void group_ge_add_proj_niels_p2(group_ge *r, const group_ge *x, const group_ge_p
 
 }
 
-/* ---- 6. group_ge_affine_niels: affine base-table entries (y-x, x+y, 2dxy) ---- */
+/* ---- group_ge_affine_niels: affine base-table entries (y-x, x+y, 2dxy) ---- */
 
 void group_ge_add_affine_niels(group_ge *r, const group_ge *x, const group_ge_affine_niels *y)
 {

@@ -11,8 +11,6 @@
     lsl \a, \a, #13
 .endm
 
-@ void poly_shiftl(poly *a)：a[i] <<= 13
-@ 名字要跟 poly.h 的 #define 一樣：pqcrystals_dilithium3_ref_poly_shiftl
 .global DILITHIUM_NAMESPACE(poly_shiftl)
 .type DILITHIUM_NAMESPACE(poly_shiftl), %function
 .align 2
@@ -76,6 +74,7 @@ DILITHIUM_NAMESPACE(poly_caddq):
     mls   \a, \t, \q, \a
 .endm
 
+@ 輸出在 [-6283008, 6283008]
 .global DILITHIUM_NAMESPACE(poly_reduce)
 .type DILITHIUM_NAMESPACE(poly_reduce), %function
 .align 2

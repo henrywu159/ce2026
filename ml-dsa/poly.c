@@ -18,100 +18,6 @@ extern uint64_t *tred, *tadd, *tmul, *tround, *tsample, *tpack;
 #endif
 
 /*************************************************
-* Name:        poly_reduce
-*
-* Description: Inplace reduction of all coefficients of polynomial to
-*              representative in [-6283008,6283008].
-*
-* Arguments:   - poly *a: pointer to input/output polynomial
-**************************************************/
-// void poly_reduce(poly *a) {
-//   unsigned int i;
-//   DBENCH_START();
-
-//   for(i = 0; i < N; ++i)
-//     a->coeffs[i] = reduce32(a->coeffs[i]);
-
-//   DBENCH_STOP(*tred);
-// }
-
-/*************************************************
-* Name:        poly_caddq
-*
-* Description: For all coefficients of in/out polynomial add Q if
-*              coefficient is negative.
-*
-* Arguments:   - poly *a: pointer to input/output polynomial
-**************************************************/
-// void poly_caddq(poly *a) {
-//   unsigned int i;
-//   DBENCH_START();
-
-//   for(i = 0; i < N; ++i)
-//     a->coeffs[i] = caddq(a->coeffs[i]);
-
-//   DBENCH_STOP(*tred);
-// }
-
-/*************************************************
-* Name:        poly_add
-*
-* Description: Add polynomials. No modular reduction is performed.
-*
-* Arguments:   - poly *c: pointer to output polynomial
-*              - const poly *a: pointer to first summand
-*              - const poly *b: pointer to second summand
-**************************************************/
-// void poly_add(poly *c, const poly *a, const poly *b)  {
-//   unsigned int i;
-//   DBENCH_START();
-
-//   for(i = 0; i < N; ++i)
-//     c->coeffs[i] = a->coeffs[i] + b->coeffs[i];
-
-//   DBENCH_STOP(*tadd);
-// }
-
-/*************************************************
-* Name:        poly_sub
-*
-* Description: Subtract polynomials. No modular reduction is
-*              performed.
-*
-* Arguments:   - poly *c: pointer to output polynomial
-*              - const poly *a: pointer to first input polynomial
-*              - const poly *b: pointer to second input polynomial to be
-*                               subtraced from first input polynomial
-**************************************************/
-// void poly_sub(poly *c, const poly *a, const poly *b) {
-//   unsigned int i;
-//   DBENCH_START();
-
-//   for(i = 0; i < N; ++i)
-//     c->coeffs[i] = a->coeffs[i] - b->coeffs[i];
-
-//   DBENCH_STOP(*tadd);
-// }
-
-/*************************************************
-* Name:        poly_shiftl
-*
-* Description: Multiply polynomial by 2^D without modular reduction. Assumes
-*              input coefficients to be less than 2^{31-D} in absolute value.
-*
-* Arguments:   - poly *a: pointer to input/output polynomial
-**************************************************/
-// void poly_shiftl(poly *a) {
-//   unsigned int i;
-//   DBENCH_START();
-
-//   for(i = 0; i < N; ++i)
-//     a->coeffs[i] <<= D;
-
-//   DBENCH_STOP(*tmul);
-// }
-
-/*************************************************
 * Name:        poly_ntt
 *
 * Description: Inplace forward NTT. Coefficients can grow by
@@ -143,27 +49,6 @@ void poly_invntt_tomont(poly *a) {
 
   DBENCH_STOP(*tmul);
 }
-
-/*************************************************
-* Name:        poly_pointwise_montgomery
-*
-* Description: Pointwise multiplication of polynomials in NTT domain
-*              representation and multiplication of resulting polynomial
-*              by 2^{-32}.
-*
-* Arguments:   - poly *c: pointer to output polynomial
-*              - const poly *a: pointer to first input polynomial
-*              - const poly *b: pointer to second input polynomial
-**************************************************/
-// void poly_pointwise_montgomery(poly *c, const poly *a, const poly *b) {
-//   unsigned int i;
-//   DBENCH_START();
-
-//   for(i = 0; i < N; ++i)
-//     c->coeffs[i] = montgomery_reduce((int64_t)a->coeffs[i] * b->coeffs[i]);
-
-//   DBENCH_STOP(*tmul);
-// }
 
 /*************************************************
 * Name:        poly_power2round
@@ -492,8 +377,7 @@ void poly_uniform_eta(poly *a,
 *              - const uint8_t seed[]: byte array with seed of length CRHBYTES
 *              - uint16_t nonce: 16-bit nonce
 **************************************************/
-/* y 分 4 次擠，一次 160 B（64 個係數），擠出來馬上解開存進 a，buf 從 680 B 變 160 B。
- * 每 2 個係數 20 bit × 2 = 5 B，所以 GAMMA1_CHUNK 要是 5 的倍數，而且整除 640（POLYZ_PACKEDBYTES）。 */
+/* 分段擠，buf 比較小。GAMMA1_CHUNK 要是 5 的倍數，而且整除 POLYZ_PACKEDBYTES。 */
 #define GAMMA1_CHUNK 160
 void poly_uniform_gamma1(poly *a,
                          const uint8_t seed[CRHBYTES],
@@ -961,9 +845,9 @@ static inline void schoolbook_add(poly *r, const poly_challenge_c *cc, unsigned 
   int32_t s;
 
   for(k = 0; k < TAU; ++k) {
-    s = cc->sgn[k];                              /* +1 或 -1 */
+    s = cc->sgn[k];
     idx = j + cc->pos[k];
-    if(idx < N)                                  /* 依公開的位置 */
+    if(idx < N)      /* 只依 c 的位置，跟 a 的值無關 */
       r->coeffs[idx] += s*a;
     else
       r->coeffs[idx - N] -= s*a;
@@ -990,10 +874,10 @@ void poly_schoolbook_t0(poly *r, const poly_challenge_c *cc, const uint8_t *a)
   for(i = 0; i < N; ++i)
     r->coeffs[i] = 0;
   for(i = 0; i < N; ++i) {
-    b = (13*i) >> 3;                  /* 第 i 個係數從第 b 個 byte 的第 o 個 bit 開始 */
+    b = (13*i) >> 3;      /* 第 i 個係數從第 b 個 byte 的第 o 個 bit 開始 */
     o = (13*i) & 7;
     v = a[b] | (uint32_t)a[b+1] << 8;
-    if(o + 13 > 16)                   /* 依公開的 i：要不要讀第 3 個 byte（最後一個係數不會讀超過） */
+    if(o + 13 > 16)
       v |= (uint32_t)a[b+2] << 16;
     v = (v >> o) & 0x1FFF;
     schoolbook_add(r, cc, i, (1 << (D-1)) - (int32_t)v);
