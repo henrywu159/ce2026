@@ -1,5 +1,9 @@
 #include "group.h"
 #include "smult.h"
+#include "fe25519.h"
+
+void ge_dbl4_asm(group_ge *r, const group_ge *p);
+static const fe25519 ge25519_invd = {{0xcdc9f843, 0x25e0f276, 0x4279542e, 0x0b5dd698, 0xcdb9cf66, 0x2b162114, 0x14d5ce43, 0x40907ed2}};
 
 /* ---- Shared: signed radix-16 recoding ---- */
 
@@ -27,7 +31,7 @@ _Static_assert(sizeof(group_ge_proj_niels) == 128 && sizeof(group_ge_affine_niel
 
 int crypto_scalarmult(unsigned char *ss, const unsigned char *sk, const unsigned char *pk)
 {
-  group_ge p;
+  group_ge p, p2, p3, p4, q;
   unsigned char t[32];
   int i;
 
@@ -45,31 +49,35 @@ int crypto_scalarmult(unsigned char *ss, const unsigned char *sk, const unsigned
   recode16(e, t);
 
   group_ge_proj_niels table[8];
+  group_ge_double(&p2, &p);
+  group_ge_double(&p4, &p2);
   group_ge_to_proj_niels(&table[0], &p);
-  group_ge q = p;
-  for(i = 1; i < 8; i++){
-    group_ge_add_proj_niels(&q, &q, &table[0]);
-    group_ge_to_proj_niels(&table[i], &q);
-  }
+  group_ge_to_proj_niels(&table[1], &p2);
+  group_ge_add_proj_niels(&p3, &p2, &table[0]);
+  group_ge_to_proj_niels(&table[2], &p3);
+  group_ge_to_proj_niels(&table[3], &p4);
+  group_ge_add_proj_niels(&q, &p4, &table[0]);
+  group_ge_to_proj_niels(&table[4], &q);
+  group_ge_add_proj_niels(&q, &p4, &table[1]);
+  group_ge_to_proj_niels(&table[5], &q);
+  group_ge_add_proj_niels(&q, &p4, &table[2]);
+  group_ge_to_proj_niels(&table[6], &q);
+  group_ge_add_proj_niels(&q, &p4, &table[3]);
+  group_ge_to_proj_niels(&table[7], &q);
 
   group_ge r;
   group_ge_proj_niels c;
-  group_ge_setzero(&r);
   select_proj_niels(&c, table, e[63]);
-  group_ge_add_proj_niels_p2(&r, &r, &c);
+  fe25519_sub(&r.x, &c.x_plus_y, &c.y_minus_x);
+  fe25519_add(&r.y, &c.x_plus_y, &c.y_minus_x);
+  r.z = c.z;
   for(i = 62; i >= 1; i--){
-    group_ge_double_p2(&r, &r);
-    group_ge_double_p2(&r, &r);
-    group_ge_double_p2(&r, &r);
-    group_ge_double(&r, &r);
+    ge_dbl4_asm(&r, &r);
 
     select_proj_niels(&c, table, e[i]);
     group_ge_add_proj_niels_p2(&r, &r, &c);
   }
-  group_ge_double_p2(&r, &r);
-  group_ge_double_p2(&r, &r);
-  group_ge_double_p2(&r, &r);
-  group_ge_double(&r, &r);
+  ge_dbl4_asm(&r, &r);
 
   select_proj_niels(&c, table, e[0]);
   group_ge_add_proj_niels(&r, &r, &c);
@@ -100,9 +108,13 @@ int crypto_scalarmult_base(unsigned char *pk, const unsigned char *sk)
   recode16(e, t);
 
   group_ge R;
-  group_ge_setzero(&R);
-  for(i = 0; i < 64; i++){
-    group_ge_affine_niels Q;
+  group_ge_affine_niels Q;
+  select_affine_niels(&Q, group_ge_base_table16[0], e[0]);
+  fe25519_sub(&R.x, &Q.x_plus_y, &Q.y_minus_x);
+  fe25519_add(&R.y, &Q.x_plus_y, &Q.y_minus_x);
+  R.z = fe25519_two;
+  fe25519_mul(&R.t, &Q.t2d, &ge25519_invd);
+  for(i = 1; i < 64; i++){
     select_affine_niels(&Q, group_ge_base_table16[i], e[i]);
 
     group_ge_add_affine_niels(&R, &R, &Q);

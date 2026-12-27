@@ -1,4 +1,3 @@
-@ 由 tools/gen_point_asm.py 產生（INLINE=0），不要手改。
 .syntax unified
 .cpu cortex-m4
 .thumb
@@ -20,19 +19,19 @@ ge_dbl_asm:
     str   r2, [sp, #8]
     ldr   r8, [sp, #4]
     ldm   r8, {r0-r7}
-    bl    fe_sqrR
+    SQR_FPU
     add   r8, sp, #16
     stm   r8, {r0-r7}
     ldr   r8, [sp, #4]
     add   r8, r8, #32
     ldm   r8, {r0-r7}
-    bl    fe_sqrR
+    SQR_FPU
     add   r8, sp, #48
     stm   r8, {r0-r7}
     ldr   r8, [sp, #4]
     add   r8, r8, #64
     ldm   r8, {r0-r7}
-    bl    fe_sqrR
+    SQR_FPU
     lsr   r12, r7, #30
     mov   r11, #19
     mul   r12, r12, r11
@@ -51,44 +50,44 @@ ge_dbl_asm:
     ldr   r8, [sp, #4]
     ldr   r9, [sp, #4]
     add   r9, r9, #32
-    bl    fe_addR
-    bl    fe_sqrR
+    ADD_R
+    SQR_FPU
     add   r8, sp, #112
     stm   r8, {r0-r7}
     add   r8, sp, #16
     add   r9, sp, #48
-    bl    fe_addR
+    ADD_R
     add   r8, sp, #144
     stm   r8, {r0-r7}
     add   r8, sp, #48
     add   r9, sp, #16
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #176
     stm   r8, {r0-r7}
     add   r8, sp, #80
     add   r9, sp, #176
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #208
     stm   r8, {r0-r7}
     add   r8, sp, #112
     add   r9, sp, #144
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #240
     stm   r8, {r0-r7}
     add   r1, sp, #240
     add   r2, sp, #208
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     stm   r8, {r0-r7}
     add   r1, sp, #144
     add   r2, sp, #176
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #32
     stm   r8, {r0-r7}
     add   r1, sp, #176
     add   r2, sp, #208
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #64
     stm   r8, {r0-r7}
@@ -97,7 +96,7 @@ ge_dbl_asm:
     beq.w 91f
     add   r1, sp, #240
     add   r2, sp, #144
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #96
     stm   r8, {r0-r7}
@@ -116,19 +115,19 @@ ge_dbl4_asm:
     str   r1, [sp, #4]
     ldr   r8, [sp, #4]
     ldm   r8, {r0-r7}
-    bl    fe_sqrR
+    SQR_FPU
     add   r8, sp, #16
     stm   r8, {r0-r7}
     ldr   r8, [sp, #4]
     add   r8, r8, #32
     ldm   r8, {r0-r7}
-    bl    fe_sqrR
+    SQR_FPU
     add   r8, sp, #48
     stm   r8, {r0-r7}
     ldr   r8, [sp, #4]
     add   r8, r8, #64
     ldm   r8, {r0-r7}
-    bl    fe_sqrR
+    SQR_FPU
     lsr   r12, r7, #30
     mov   r11, #19
     mul   r12, r12, r11
@@ -147,62 +146,62 @@ ge_dbl4_asm:
     ldr   r8, [sp, #4]
     ldr   r9, [sp, #4]
     add   r9, r9, #32
-    bl    fe_addR
-    bl    fe_sqrR
+    ADD_R
+    SQR_FPU
     add   r8, sp, #112
     stm   r8, {r0-r7}
     add   r8, sp, #16
     add   r9, sp, #48
-    bl    fe_addR
+    ADD_R
     add   r8, sp, #144
     stm   r8, {r0-r7}
     add   r8, sp, #48
     add   r9, sp, #16
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #176
     stm   r8, {r0-r7}
     add   r8, sp, #80
     add   r9, sp, #176
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #208
     stm   r8, {r0-r7}
     add   r8, sp, #112
     add   r9, sp, #144
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #240
     stm   r8, {r0-r7}
     add   r1, sp, #240
     add   r2, sp, #208
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     stm   r8, {r0-r7}
     add   r1, sp, #144
     add   r2, sp, #176
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #32
     stm   r8, {r0-r7}
     add   r1, sp, #176
     add   r2, sp, #208
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #64
     stm   r8, {r0-r7}
     ldr   r8, [sp, #0]
     ldm   r8, {r0-r7}
-    bl    fe_sqrR
+    SQR_FPU
     add   r8, sp, #16
     stm   r8, {r0-r7}
     ldr   r8, [sp, #0]
     add   r8, r8, #32
     ldm   r8, {r0-r7}
-    bl    fe_sqrR
+    SQR_FPU
     add   r8, sp, #48
     stm   r8, {r0-r7}
     ldr   r8, [sp, #0]
     add   r8, r8, #64
     ldm   r8, {r0-r7}
-    bl    fe_sqrR
+    SQR_FPU
     lsr   r12, r7, #30
     mov   r11, #19
     mul   r12, r12, r11
@@ -221,62 +220,62 @@ ge_dbl4_asm:
     ldr   r8, [sp, #0]
     ldr   r9, [sp, #0]
     add   r9, r9, #32
-    bl    fe_addR
-    bl    fe_sqrR
+    ADD_R
+    SQR_FPU
     add   r8, sp, #112
     stm   r8, {r0-r7}
     add   r8, sp, #16
     add   r9, sp, #48
-    bl    fe_addR
+    ADD_R
     add   r8, sp, #144
     stm   r8, {r0-r7}
     add   r8, sp, #48
     add   r9, sp, #16
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #176
     stm   r8, {r0-r7}
     add   r8, sp, #80
     add   r9, sp, #176
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #208
     stm   r8, {r0-r7}
     add   r8, sp, #112
     add   r9, sp, #144
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #240
     stm   r8, {r0-r7}
     add   r1, sp, #240
     add   r2, sp, #208
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     stm   r8, {r0-r7}
     add   r1, sp, #144
     add   r2, sp, #176
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #32
     stm   r8, {r0-r7}
     add   r1, sp, #176
     add   r2, sp, #208
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #64
     stm   r8, {r0-r7}
     ldr   r8, [sp, #0]
     ldm   r8, {r0-r7}
-    bl    fe_sqrR
+    SQR_FPU
     add   r8, sp, #16
     stm   r8, {r0-r7}
     ldr   r8, [sp, #0]
     add   r8, r8, #32
     ldm   r8, {r0-r7}
-    bl    fe_sqrR
+    SQR_FPU
     add   r8, sp, #48
     stm   r8, {r0-r7}
     ldr   r8, [sp, #0]
     add   r8, r8, #64
     ldm   r8, {r0-r7}
-    bl    fe_sqrR
+    SQR_FPU
     lsr   r12, r7, #30
     mov   r11, #19
     mul   r12, r12, r11
@@ -295,62 +294,62 @@ ge_dbl4_asm:
     ldr   r8, [sp, #0]
     ldr   r9, [sp, #0]
     add   r9, r9, #32
-    bl    fe_addR
-    bl    fe_sqrR
+    ADD_R
+    SQR_FPU
     add   r8, sp, #112
     stm   r8, {r0-r7}
     add   r8, sp, #16
     add   r9, sp, #48
-    bl    fe_addR
+    ADD_R
     add   r8, sp, #144
     stm   r8, {r0-r7}
     add   r8, sp, #48
     add   r9, sp, #16
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #176
     stm   r8, {r0-r7}
     add   r8, sp, #80
     add   r9, sp, #176
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #208
     stm   r8, {r0-r7}
     add   r8, sp, #112
     add   r9, sp, #144
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #240
     stm   r8, {r0-r7}
     add   r1, sp, #240
     add   r2, sp, #208
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     stm   r8, {r0-r7}
     add   r1, sp, #144
     add   r2, sp, #176
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #32
     stm   r8, {r0-r7}
     add   r1, sp, #176
     add   r2, sp, #208
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #64
     stm   r8, {r0-r7}
     ldr   r8, [sp, #0]
     ldm   r8, {r0-r7}
-    bl    fe_sqrR
+    SQR_FPU
     add   r8, sp, #16
     stm   r8, {r0-r7}
     ldr   r8, [sp, #0]
     add   r8, r8, #32
     ldm   r8, {r0-r7}
-    bl    fe_sqrR
+    SQR_FPU
     add   r8, sp, #48
     stm   r8, {r0-r7}
     ldr   r8, [sp, #0]
     add   r8, r8, #64
     ldm   r8, {r0-r7}
-    bl    fe_sqrR
+    SQR_FPU
     lsr   r12, r7, #30
     mov   r11, #19
     mul   r12, r12, r11
@@ -369,50 +368,50 @@ ge_dbl4_asm:
     ldr   r8, [sp, #0]
     ldr   r9, [sp, #0]
     add   r9, r9, #32
-    bl    fe_addR
-    bl    fe_sqrR
+    ADD_R
+    SQR_FPU
     add   r8, sp, #112
     stm   r8, {r0-r7}
     add   r8, sp, #16
     add   r9, sp, #48
-    bl    fe_addR
+    ADD_R
     add   r8, sp, #144
     stm   r8, {r0-r7}
     add   r8, sp, #48
     add   r9, sp, #16
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #176
     stm   r8, {r0-r7}
     add   r8, sp, #80
     add   r9, sp, #176
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #208
     stm   r8, {r0-r7}
     add   r8, sp, #112
     add   r9, sp, #144
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #240
     stm   r8, {r0-r7}
     add   r1, sp, #240
     add   r2, sp, #208
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     stm   r8, {r0-r7}
     add   r1, sp, #144
     add   r2, sp, #176
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #32
     stm   r8, {r0-r7}
     add   r1, sp, #176
     add   r2, sp, #208
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #64
     stm   r8, {r0-r7}
     add   r1, sp, #240
     add   r2, sp, #144
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #96
     stm   r8, {r0-r7}
@@ -433,74 +432,74 @@ ge_addc_asm:
     ldr   r8, [sp, #4]
     add   r8, r8, #32
     ldr   r9, [sp, #4]
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #16
     stm   r8, {r0-r7}
     add   r1, sp, #16
     ldr   r2, [sp, #8]
-    bl    fe_mulR
+    MUL_FPU
     add   r8, sp, #48
     stm   r8, {r0-r7}
     ldr   r8, [sp, #4]
     ldr   r9, [sp, #4]
     add   r9, r9, #32
-    bl    fe_addR
+    ADD_R
     add   r8, sp, #16
     stm   r8, {r0-r7}
     add   r1, sp, #16
     ldr   r2, [sp, #8]
     add   r2, r2, #32
-    bl    fe_mulR
+    MUL_FPU
     add   r8, sp, #80
     stm   r8, {r0-r7}
     ldr   r1, [sp, #4]
     add   r1, r1, #96
     ldr   r2, [sp, #8]
     add   r2, r2, #96
-    bl    fe_mulR
+    MUL_FPU
     add   r8, sp, #112
     stm   r8, {r0-r7}
     ldr   r1, [sp, #4]
     add   r1, r1, #64
     ldr   r2, [sp, #8]
     add   r2, r2, #64
-    bl    fe_mulR
+    MUL_FPU
     add   r8, sp, #144
     stm   r8, {r0-r7}
     add   r8, sp, #80
     add   r9, sp, #48
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #176
     stm   r8, {r0-r7}
     add   r8, sp, #80
     add   r9, sp, #48
-    bl    fe_addR
+    ADD_R
     add   r8, sp, #208
     stm   r8, {r0-r7}
     add   r8, sp, #144
     add   r9, sp, #112
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #240
     stm   r8, {r0-r7}
     add   r8, sp, #144
     add   r9, sp, #112
-    bl    fe_addR
+    ADD_R
     add   r8, sp, #272
     stm   r8, {r0-r7}
     add   r1, sp, #176
     add   r2, sp, #240
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     stm   r8, {r0-r7}
     add   r1, sp, #272
     add   r2, sp, #208
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #32
     stm   r8, {r0-r7}
     add   r1, sp, #240
     add   r2, sp, #272
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #64
     stm   r8, {r0-r7}
@@ -509,7 +508,7 @@ ge_addc_asm:
     beq.w 91f
     add   r1, sp, #176
     add   r2, sp, #208
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #96
     stm   r8, {r0-r7}
@@ -530,80 +529,80 @@ ge_adds_asm:
     ldr   r8, [sp, #4]
     add   r8, r8, #32
     ldr   r9, [sp, #4]
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #16
     stm   r8, {r0-r7}
     add   r1, sp, #16
     ldr   r2, [sp, #8]
-    bl    fe_mulR
+    MUL_FPU
     add   r8, sp, #48
     stm   r8, {r0-r7}
     ldr   r8, [sp, #4]
     ldr   r9, [sp, #4]
     add   r9, r9, #32
-    bl    fe_addR
+    ADD_R
     add   r8, sp, #16
     stm   r8, {r0-r7}
     add   r1, sp, #16
     ldr   r2, [sp, #8]
     add   r2, r2, #32
-    bl    fe_mulR
+    MUL_FPU
     add   r8, sp, #80
     stm   r8, {r0-r7}
     ldr   r1, [sp, #4]
     add   r1, r1, #96
     ldr   r2, [sp, #8]
     add   r2, r2, #64
-    bl    fe_mulR
+    MUL_FPU
     add   r8, sp, #112
     stm   r8, {r0-r7}
     ldr   r8, [sp, #4]
     add   r8, r8, #64
     ldr   r9, [sp, #4]
     add   r9, r9, #64
-    bl    fe_addR
+    ADD_R
     add   r8, sp, #144
     stm   r8, {r0-r7}
     add   r8, sp, #80
     add   r9, sp, #48
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #176
     stm   r8, {r0-r7}
     add   r8, sp, #80
     add   r9, sp, #48
-    bl    fe_addR
+    ADD_R
     add   r8, sp, #208
     stm   r8, {r0-r7}
     add   r8, sp, #144
     add   r9, sp, #112
-    bl    fe_subR
+    SUB_R
     add   r8, sp, #240
     stm   r8, {r0-r7}
     add   r8, sp, #144
     add   r9, sp, #112
-    bl    fe_addR
+    ADD_R
     add   r8, sp, #272
     stm   r8, {r0-r7}
     add   r1, sp, #176
     add   r2, sp, #240
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     stm   r8, {r0-r7}
     add   r1, sp, #272
     add   r2, sp, #208
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #32
     stm   r8, {r0-r7}
     add   r1, sp, #240
     add   r2, sp, #272
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #64
     stm   r8, {r0-r7}
     add   r1, sp, #176
     add   r2, sp, #208
-    bl    fe_mulR
+    MUL_FPU
     ldr   r8, [sp, #0]
     add   r8, r8, #96
     stm   r8, {r0-r7}
